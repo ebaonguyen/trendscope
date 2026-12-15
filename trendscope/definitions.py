@@ -16,6 +16,7 @@ from . import storage
 from .config import DBT_DIR
 from .ingest import (
     bluesky,
+    charts,
     google_trends,
     hackernews,
     imgflip,
@@ -134,6 +135,13 @@ def mastodon_tags(context):
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Daily charts: Apple Music/Podcasts/App Store, AniList, Open Library, Google Trending now; "
+                      "TMDB, Trakt and Last.fm when their keys are set.")
+def media_charts(context):
+    return _land(context, "charts", charts.ingest)
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
           description="Daily Wikipedia pageviews for watchlist articles. Backfills 90 days on first run.")
 def wiki_pageviews(context):
     return _land(context, "wiki_pageviews",
@@ -202,7 +210,7 @@ def youtube_top_shorts(context) -> pd.DataFrame:
     return df
 
 
-@dg.asset(deps=["stg_posts", *(table for table, _ in score.COUNT_TABLES.values())],
+@dg.asset(deps=["stg_posts", "stg_charts", *(table for table, _ in score.COUNT_TABLES.values())],
           group_name="ml", compute_kind="python",
           description="Rows collected per source (dashboard 'Data sources' panel).")
 def source_counts(context) -> pd.DataFrame:
@@ -229,6 +237,14 @@ def memes_now(context) -> pd.DataFrame:
     return df
 
 
+@dg.asset(deps=[dg.AssetKey("stg_charts")], group_name="ml", compute_kind="python",
+          description="Today's charts: movies, TV, music, podcasts, anime, books, apps, searches (shown from day one).")
+def charts_now(context) -> pd.DataFrame:
+    df = score.charts_now()
+    context.add_output_metadata({"items": len(df)})
+    return df
+
+
 @dg.asset_check(asset=leaderboard, description="The pipeline should surface at least a few emerging terms.")
 def leaderboard_not_empty(leaderboard: pd.DataFrame) -> dg.AssetCheckResult:
     return dg.AssetCheckResult(passed=len(leaderboard) >= 5, metadata={"terms": len(leaderboard)})
@@ -252,7 +268,7 @@ defs = dg.Definitions(
     assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
             imgflip_templates, mastodon_tags, wiki_pageviews, wiki_top, gtrends,
             dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, source_counts, games_now,
-            memes_now],
+            memes_now, media_charts, charts_now],
     asset_checks=[leaderboard_not_empty],
     jobs=[daily_job, ingest_job, transform_job, score_job],
     # Active when the Dagster daemon is running (e.g. `docker compose up`).

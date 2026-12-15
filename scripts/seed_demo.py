@@ -132,4 +132,15 @@ for d in range(DAYS):
 storage.write_raw("imgflip_templates", pd.DataFrame(img_rows), today)
 storage.write_raw("mastodon_tags", pd.DataFrame(tag_rows), today)
 storage.write_raw("roblox_games", pd.DataFrame(rbx_rows), today)
+
+# Media charts: one show climbing TMDB, one steady song on Apple Music (rank only).
+chart_rows = []
+for d in range(DAYS):
+    day = today - timedelta(days=DAYS - d)
+    ts = datetime.combine(day, time(13), tzinfo=UTC)
+    chart_rows.append({"date": day, "fetched_at": ts, "source": "tmdb", "chart": "tv", "category": "media_entertainment",
+                       "rank": 5, "title": "Breakout Drama", "value": 50 * (1 + 0.8 * max(0, d - (DAYS - 5)))})
+    chart_rows.append({"date": day, "fetched_at": ts, "source": "apple_music", "chart": "songs",
+                       "category": "media_entertainment", "rank": 3, "title": "Steady Song", "creator": "Band"})
+storage.write_raw("charts", pd.DataFrame(chart_rows), today)
 print(f"seeded {len(posts)} synthetic posts (Reddit, Bluesky, YouTube) and {len(wiki)} pageview rows into {root / 'data'}")
