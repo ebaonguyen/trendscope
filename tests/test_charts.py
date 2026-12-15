@@ -15,7 +15,11 @@ def test_charts_keep_keyless_sources_and_skip_missing_keys(monkeypatch):
         return {"works": [{"title": "Book", "key": "/works/OL1W", "author_name": ["A"], "cover_i": 7}]}
 
     monkeypatch.setattr(charts, "get_json", fake_get_json)
-    monkeypatch.setattr(charts, "google_trending", lambda c: 1 / 0)  # an outage must not drop the rest
+    def outage(c):
+        raise ConnectionError("down")
+
+    # an outage must not drop the rest (and keeps the test off the network)
+    monkeypatch.setattr(charts, "COLLECTORS", [outage if f is charts.google_trending else f for f in charts.COLLECTORS])
     df = charts.ingest().set_index("title")
     assert set(df["source"]) == {"apple_music", "apple_podcasts", "apple_apps", "anilist", "openlibrary"}
     assert df.loc["Anime R", "value"] == 321 and df.loc["Book", "rank"] == 1
