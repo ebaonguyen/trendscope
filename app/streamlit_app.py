@@ -209,7 +209,7 @@ with tab_memes:
             c1.dataframe(img[["rank", "item", "change", "value", "url"]], width="stretch", hide_index=True,
                          column_config={"item": "template",
                                         "change": st.column_config.NumberColumn("places climbed (7d)", format="%+d",
-                                                                                help="Empty = new on the chart"),
+                                                                                help="Empty = new on the chart, or no earlier snapshot yet"),
                                         "value": st.column_config.NumberColumn("captions (all time)", format="%d"),
                                         "url": st.column_config.LinkColumn("image", display_text="view")})
         if not tags.empty:

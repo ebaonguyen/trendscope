@@ -66,9 +66,8 @@ games:
   roblox:
     sorts: [top-playing-now, top-trending]  # roblox.com/charts lists; no key needed
 
-# Meme sources for the memes_formats category (no keys needed).
+# Meme sources for the memes_formats category (no keys needed). Imgflip has no settings.
 memes:
-  imgflip: {}                             # top ~100 templates by captions in the last 30 days
   mastodon:
     instances: [mastodon.social]          # each instance has its own trending list
     max_tags: 40                          # 20 per request
