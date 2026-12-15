@@ -1,0 +1,16 @@
+# Catchphrases and meme formats to always keep as terms, for every source and category.
+# Use this for phrases the normal filters would drop: stopwords ("in this town"), numbers ("6 7"),
+# or single everyday words. Listed phrases skip the blocklist, the search-word filter and the
+# common-word filter, but still need real growth and enough distinct accounts to be scored.
+# One per line, case and punctuation don't matter. Lines starting with # are ignored.
+
+in this town
+6 7
+six seven
+tung tung tung sahur
+ballerina cappuccina
+bombardiro crocodilo
+tralalero tralala
+chill guy
+very demure
+aura farming

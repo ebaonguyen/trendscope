@@ -20,7 +20,7 @@ def cluster_terms(board: pd.DataFrame, posts: pd.DataFrame, distance_threshold: 
     if len(board) < 3 or posts.empty:
         return board
 
-    post_terms = posts["text"].map(extract_terms)
+    post_terms = posts["text"].map(lambda t: extract_terms(t, phrases=True))
     docs = []
     for term in board["term"]:
         hits = posts.loc[post_terms.map(lambda ts, t=term: t in ts), "text"].head(200)

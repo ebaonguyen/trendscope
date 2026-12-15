@@ -23,7 +23,7 @@ select
     created_at,
     cast(created_at as date)             as post_date,
     coalesce(title, '')                  as title,
-    coalesce(title, '') || ' ' || left(coalesce(body, ''), 200) as text,
+    coalesce(title, '') || ' | ' || left(coalesce(body, ''), 200) as text,  -- ' | ' keeps phrases inside one field
     coalesce(score, 0)                   as score,
     coalesce(num_comments, 0)            as num_comments,
     url

@@ -1,7 +1,7 @@
 """YouTube Shorts via the YouTube Data API v3 (free key, 10,000 quota units/day).
 
 Quota budget per run (well under the daily 10k):
-  * search.list   100 units each -> one per `youtube_queries` entry (~15 total = ~1,500)
+  * search.list   100 units each -> one per `youtube_queries` entry (~19 total = ~1,900)
   * videos.list     1 unit per 50 ids -> stats for new videos + re-checks of the last 7 days
   * mostPopular     1 unit -> what's trending on YouTube in the US right now
 
@@ -94,7 +94,7 @@ def ingest() -> tuple[pd.DataFrame, pd.DataFrame]:
             "channel": sn.get("channelTitle", ""),
             "created_at": pd.to_datetime(sn.get("publishedAt"), utc=True),
             "title": sn.get("title", ""),
-            "body": " ".join(sn.get("tags", [])[:15]) + " " + (sn.get("description") or "")[:200],
+            "body": " | ".join(sn.get("tags", [])[:15]) + " | " + (sn.get("description") or "")[:200],  # " | " keeps phrases in one tag
             "score": int(st.get("viewCount", 0)),
             "num_comments": int(st.get("commentCount", 0)),
             "url": f"https://www.youtube.com/shorts/{v['id']}",

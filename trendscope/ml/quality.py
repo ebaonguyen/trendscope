@@ -13,6 +13,10 @@ Applied to all categories and sources (Reddit, Bluesky, YouTube, HN, Wikipedia, 
                   category than on average (drops generic words and off-topic keyword hits)
 6. Support        a minimum number of distinct accounts (min_recent_docs) is applied later
                   in scoring.score_series
+
+Phrases in config/phrases.txt (catchphrases like "in this town" or "6 7") skip filters 2-4,
+since they're made of stopwords, numbers or everyday words on purpose. They still need to
+pass the specificity and support checks.
 """
 from __future__ import annotations
 
@@ -22,6 +26,7 @@ from functools import lru_cache
 import pandas as pd
 
 from ..config import ROOT, categories
+from ..features import allowlist
 
 QUERY_SOURCES = {"bluesky", "youtube", "youtube_views"}
 MIN_HISTORY_DAYS = 10
@@ -100,8 +105,9 @@ def clean_signals(sig: pd.DataFrame, as_of: date, recent_days: int) -> tuple[pd.
     """Returns (cleaned signals, source status)."""
     status = source_status(sig, as_of)
     sig = sig[sig["source"].isin(set(status.loc[status["status"] == "active", "source"]))]
-    block, qt = blocklist(), query_terms()
-    sig = sig[~sig["term"].map(lambda t: _covered(t, block))]
-    sig = sig[~(sig["source"].isin(QUERY_SOURCES) & sig["term"].map(lambda t: _covered(t, qt)))]
-    sig = sig[~(sig["docs"].notna() & sig["term"].map(is_common_word))]
+    block, qt, keep = blocklist(), query_terms(), sig["term"].isin(allowlist())
+    noise = (sig["term"].map(lambda t: _covered(t, block))
+             | (sig["source"].isin(QUERY_SOURCES) & sig["term"].map(lambda t: _covered(t, qt)))
+             | (sig["docs"].notna() & sig["term"].map(is_common_word)))
+    sig = sig[keep | ~noise]
     return category_specific(sig, as_of, recent_days), status

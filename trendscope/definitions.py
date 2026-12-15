@@ -16,7 +16,19 @@ from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 
 from . import storage
 from .config import DBT_DIR
-from .ingest import bluesky, google_trends, hackernews, reddit, steam, twitch, wikipedia, youtube
+from .ingest import (
+    bluesky,
+    google_trends,
+    hackernews,
+    imgflip,
+    mastodon,
+    reddit,
+    roblox,
+    steam,
+    twitch,
+    wikipedia,
+    youtube,
+)
 from .ml import score
 
 log = logging.getLogger(__name__)
@@ -115,6 +127,24 @@ def twitch_games(context):
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Roblox experiences by live players (explore API charts, no key).")
+def roblox_games(context):
+    return _land(context, "roblox_games", roblox.ingest)
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Imgflip's top meme templates by recent captions (no key).")
+def imgflip_templates(context):
+    return _land(context, "imgflip_templates", imgflip.ingest)
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Mastodon trending hashtags with 7 days of history (no key).")
+def mastodon_tags(context):
+    return _land(context, "mastodon_tags", mastodon.ingest)
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
           description="Daily Wikipedia pageviews for watchlist articles. Backfills 90 days on first run.")
 def wiki_pageviews(context):
     return _land(context, "wiki_pageviews",
@@ -142,6 +172,7 @@ def gtrends(context):
 
 @dbt_assets(manifest=dbt_project.manifest_path, project=dbt_project)
 def dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
+    storage.ensure_schemas()  # a source added since the last ingest still needs its (empty) schema file
     yield from dbt.cli(["build"], context=context).stream()
 
 
@@ -184,7 +215,8 @@ def youtube_top_shorts(context) -> pd.DataFrame:
 
 @dg.asset(deps=[dg.AssetKey("stg_posts"), dg.AssetKey("stg_wiki_pageviews"), dg.AssetKey("stg_wiki_top"),
                  dg.AssetKey("stg_gtrends"), dg.AssetKey("stg_steam_players"), dg.AssetKey("stg_twitch_games"),
-                 dg.AssetKey("stg_yt_video_stats")],
+                 dg.AssetKey("stg_yt_video_stats"), dg.AssetKey("stg_roblox_games"),
+                 dg.AssetKey("stg_imgflip_templates"), dg.AssetKey("stg_mastodon_tags")],
           group_name="ml", compute_kind="python",
           description="Rows collected per source (dashboard 'Data sources' panel).")
 def source_counts(context) -> pd.DataFrame:
@@ -199,6 +231,16 @@ def source_counts(context) -> pd.DataFrame:
 def games_now(context) -> pd.DataFrame:
     df = score.games_now()
     context.add_output_metadata({"games": len(df)})
+    return df
+
+
+@dg.asset(deps=[dg.AssetKey("stg_imgflip_templates"), dg.AssetKey("stg_mastodon_tags"),
+                 dg.AssetKey("stg_roblox_games")],
+          group_name="ml", compute_kind="python",
+          description="Today's top meme templates, Mastodon hashtags and Roblox games (shown while they warm up).")
+def memes_now(context) -> pd.DataFrame:
+    df = score.memes_now()
+    context.add_output_metadata({"rows": len(df)})
     return df
 
 
@@ -222,8 +264,10 @@ score_job = dg.define_asset_job("score_only", selection=dg.AssetSelection.groups
                                 description="Only the ML step, on the current warehouse.")
 
 defs = dg.Definitions(
-    assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, wiki_pageviews, wiki_top, gtrends,
-            dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, source_counts, games_now],
+    assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
+            imgflip_templates, mastodon_tags, wiki_pageviews, wiki_top, gtrends,
+            dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, source_counts, games_now,
+            memes_now],
     asset_checks=[leaderboard_not_empty],
     jobs=[daily_job, ingest_job, transform_job, score_job],
     # Active when the Dagster daemon is running (e.g. `docker compose up`).

@@ -63,7 +63,7 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
         if "min_level" in o and len(scores):
             scores = scores[~((scores["source"] == src) & (scores["recent_mean"] < o["min_level"]))]
     storage.write_mart("trend_scores", scores)
-    game_sources = {"steam_players", "steam_charts", "twitch_viewers"}
+    game_sources = {"steam_players", "steam_charts", "twitch_viewers", "roblox_players"}
     games = scores[scores["source"].isin(game_sources) & (scores["velocity"] > 0)] if len(scores) else scores
     storage.write_mart("games_movers", games.head(40) if len(games) else pd.DataFrame())
     return scores
@@ -120,6 +120,9 @@ def source_counts() -> pd.DataFrame:
         union all select 'google_trends', count(*), count(distinct signal_date), max(signal_date) from stg_gtrends
         union all select 'steam', count(*), count(distinct signal_date), max(signal_date) from stg_steam_players
         union all select 'twitch', count(*), count(distinct signal_date), max(signal_date) from stg_twitch_games
+        union all select 'roblox', count(*), count(distinct signal_date), max(signal_date) from stg_roblox_games
+        union all select 'imgflip', count(*), count(distinct signal_date), max(signal_date) from stg_imgflip_templates
+        union all select 'mastodon', count(*), count(distinct signal_date), max(signal_date) from stg_mastodon_tags
         union all select 'youtube_view_snapshots', count(*), count(distinct snapshot_date), max(snapshot_date)
         from stg_yt_video_stats
     """)
@@ -160,6 +163,72 @@ def games_now(top_k: int = 25) -> pd.DataFrame:
     return df
 
 
+def memes_now(top_k: int = 30) -> pd.DataFrame:
+    """Latest Imgflip templates, Mastodon hashtags and Roblox games, with their change over the last week.
+
+    Shown on the dashboard from the first run, while these sources warm up for scoring.
+      imgflip    rank today, places climbed since the oldest snapshot of the last 7 days (null = new)
+      mastodon   accounts on the latest complete day vs the average of the 6 days before
+      roblox     live players today vs the oldest snapshot of the last 7 days
+    """
+    df = _read(f"""
+        with img as (
+            select *, max(signal_date) over () as latest from stg_imgflip_templates
+        ),
+        img_prev as (
+            select template_id, rank as prev_rank from img
+            where signal_date = (select min(signal_date) from img where signal_date >= latest - 7)
+              and signal_date < latest
+        ),
+        imgflip as (
+            select 'imgflip' as source, i.template as item, i.rank, i.captions::double as value,
+                   (p.prev_rank - i.rank)::double as change, i.url
+            from img i left join img_prev p using (template_id)
+            where i.signal_date = i.latest
+            order by i.rank limit {top_k}
+        ),
+        tags as (
+            -- today's row is still filling up, so use the latest complete day
+            select * from stg_mastodon_tags
+            where signal_date < (select max(signal_date) from stg_mastodon_tags)
+        ),
+        mastodon as (
+            select 'mastodon' as source, '#' || t.tag as item,
+                   row_number() over (order by t.accounts desc) as rank,
+                   t.accounts::double as value,
+                   t.accounts / nullif(avg(b.accounts), 0) - 1 as change,
+                   'https://mastodon.social/tags/' || t.tag as url
+            from tags t
+            left join tags b on b.tag = t.tag and b.signal_date between t.signal_date - 6 and t.signal_date - 1
+            where t.signal_date = (select max(signal_date) from tags)
+            group by t.tag, t.accounts
+            order by t.accounts desc limit {top_k}
+        ),
+        rbx as (
+            select *, max(signal_date) over () as latest from stg_roblox_games
+        ),
+        rbx_prev as (
+            select universe_id, players as prev_players from rbx
+            where signal_date = (select min(signal_date) from rbx where signal_date >= latest - 7)
+              and signal_date < latest
+        ),
+        roblox as (
+            select 'roblox' as source, r.game as item,
+                   row_number() over (order by r.players desc) as rank, r.players::double as value,
+                   r.players / nullif(p.prev_players, 0) - 1 as change,
+                   'https://www.roblox.com/games/start?universeId=' || r.universe_id as url
+            from rbx r left join rbx_prev p using (universe_id)
+            where r.signal_date = r.latest
+            order by r.players desc limit {top_k}
+        )
+        select * from imgflip union all by name
+        select * from mastodon union all by name
+        select * from roblox
+    """)
+    storage.write_mart("memes_now", df)
+    return df
+
+
 # ---------- helpers ----------
 
 def _confirm_with_google_trends(board, as_of, cfg):
@@ -195,7 +264,7 @@ def _sample_posts(board, posts, per_source=2, per_term=6):
     cols = ["term", "title", "url", "score", "source", "channel", "date"]
     if board.empty or posts.empty:
         return pd.DataFrame(columns=cols)
-    post_terms = posts["text"].map(extract_terms)
+    post_terms = posts["text"].map(lambda t: extract_terms(t, phrases=True))
     rows = []
     for term in board["term"]:
         hits = posts[post_terms.map(lambda ts, t=term: t in ts)]

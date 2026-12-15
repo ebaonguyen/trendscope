@@ -1,4 +1,7 @@
-"""dbt Python model: tokenize post text into terms (unigrams + bigrams).
+"""dbt Python model: tokenize post text into terms (unigrams + bigrams, plus phrases).
+
+Categories with `phrases: true` in config/sources.yaml (memes_formats) also get 3-4 word
+n-grams and quoted phrases, so catchphrases and video formats like "in this town" are counted.
 
 Tokenizing is awkward in SQL, so this one step is Python. It reuses the same
 function the ML code and tests use, so there's one definition of a 'term'.
@@ -11,10 +14,12 @@ from pathlib import Path
 def model(dbt, session):
     dbt.config(materialized="table")
     sys.path.insert(0, os.environ.get("TRENDSCOPE_REPO", str(Path.cwd().parent)))  # so `trendscope` imports
-    from trendscope.features import extract_terms
+    from trendscope.features import extract_terms, phrase_categories
 
     posts = dbt.ref("stg_posts").df()
     posts = posts[["post_id", "post_date", "source", "category", "author", "score", "text"]]
-    posts["term"] = posts["text"].map(lambda t: sorted(extract_terms(t)))
+    phrase_cats = phrase_categories()
+    posts["term"] = [sorted(extract_terms(t, phrases=c in phrase_cats))
+                     for t, c in zip(posts["text"], posts["category"], strict=True)]
     out = posts.drop(columns="text").explode("term").dropna(subset=["term"])
     return out
