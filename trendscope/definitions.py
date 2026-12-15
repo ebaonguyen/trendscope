@@ -70,23 +70,18 @@ def reddit_posts(context):
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
-          description="Hacker News stories via Algolia. Backfills 45 days on first run.")
+          description="Hacker News stories via Algolia. Backfills 45 days on first run, and any missed days after.")
 def hn_posts(context):
-    return _land(context, "hn_posts", lambda: hackernews.ingest(days=2 if storage.has_rows("hn_posts") else 45))
+    return _land(context, "hn_posts", lambda: hackernews.ingest(days=storage.fetch_days("hn_posts", 45, 2)))
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
           description="Bluesky posts for each category's search queries (needs BSKY_HANDLE/APP_PASSWORD).")
 def bsky_posts(context):
-    # Search can reach back in time, so the first run with credentials backfills 4 weeks.
-    marker = storage.RAW_DIR / "bsky_posts" / "_backfilled"
-
-    def fetch():
-        df = bluesky.ingest(backfill_days=0 if marker.exists() else 28)
-        if not df.empty and not marker.exists():
-            marker.write_text("bluesky backfill done\n")
-        return df
-    return _land(context, "bsky_posts", fetch)
+    # Search can reach back in time, so the first run with credentials backfills 4 weeks,
+    # and later runs search each day missed since the last saved run.
+    days = storage.fetch_days("bsky_posts", 28, 2)  # 2 = the last run was yesterday
+    return _land(context, "bsky_posts", lambda: bluesky.ingest(backfill_days=days if days > 2 else 0))
 
 
 @dg.multi_asset(
@@ -150,13 +145,13 @@ def media_charts(context):
           description="Daily Wikipedia pageviews for watchlist articles. Backfills 90 days on first run.")
 def wiki_pageviews(context):
     return _land(context, "wiki_pageviews",
-                 lambda: wikipedia.ingest_watchlist(days=10 if storage.has_rows("wiki_pageviews") else 90))
+                 lambda: wikipedia.ingest_watchlist(days=storage.fetch_days("wiki_pageviews", 90, 10)))
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
-          description="Top 1000 English Wikipedia articles per day.")
+          description="Top 1000 English Wikipedia articles per day. Backfills 35 days on first run, and any missed days after.")
 def wiki_top(context):
-    return _land(context, "wiki_top", lambda: wikipedia.ingest_top(days=2 if storage.has_rows("wiki_top") else 35))
+    return _land(context, "wiki_top", lambda: wikipedia.ingest_top(days=storage.fetch_days("wiki_top", 35, 2)))
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",

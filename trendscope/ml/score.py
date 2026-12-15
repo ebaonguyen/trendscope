@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 import duckdb
 import pandas as pd
 
-from .. import storage
+from .. import review, storage
 from ..config import CHART_SOURCES, DATA_DIR, WAREHOUSE, categories, detection
 from ..features import extract_terms
 from ..ingest import google_trends
@@ -91,6 +91,7 @@ def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
     storage.write_mart("sample_posts", _sample_posts(board, posts, hits))
     storage.write_mart("timeseries", _timeseries_for(board, as_of))
     _append_history(board)
+    review.update(board)
     _log_mlflow(board, scores, cfg)
     return board
 

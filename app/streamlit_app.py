@@ -16,6 +16,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import glance  # noqa: E402  (app/glance.py: the picture cards)
 
+from trendscope import review  # noqa: E402
 from trendscope.config import CHART_SOURCES, MARTS_DIR  # noqa: E402
 
 st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
@@ -54,7 +55,7 @@ wiki, history = load("wiki_breakouts"), load("leaderboard_history")
 shorts, games, memes = load("youtube_top_shorts"), load("games_movers"), load("memes_now")
 status, counts, games_today = load("source_status"), load("source_counts"), load("games_now")
 charts_today, media_movers = load("charts_now"), load("media_movers")
-wiki_scores = load("trend_scores")
+wiki_scores, health = load("trend_scores"), load("source_health")
 visuals = load("term_visuals")
 
 st.title("TrendScope")
@@ -78,6 +79,10 @@ if not counts.empty:
     st.caption("Collecting: " + " · ".join(f"**{COUNT_LABELS.get(r.source, r.source)}** {int(r.rows):,}" for r in live.itertuples())
                + (f"  \nWarming up (shown in their own tabs, scored once they have 10 days of data): {warming_note}"
                   if warming_note else ""))
+
+broken = health.loc[health["status"].str.startswith("ALERT"), "dataset"] if not health.empty else []
+if len(broken):
+    st.warning("Some sources look broken today, see the Data sources tab: " + ", ".join(broken))
 
 if os.environ.get("TRENDSCOPE_ROOT"):
     st.warning("Showing data from TRENDSCOPE_ROOT, which may be synthetic demo data.")
@@ -190,8 +195,9 @@ with right:
         label = SOURCE_LABELS.get(r.source, r.source)
         st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
-tab_details, tab_map, tab_yt, tab_memes, tab_games, tab_media, tab_wiki, tab_sources = st.tabs(
-    ["Details", "Trend map", "YouTube Shorts", "Memes & formats", "Games", "Media & charts", "Watchlist", "Data sources"])
+tab_details, tab_map, tab_yt, tab_memes, tab_games, tab_media, tab_wiki, tab_sources, tab_review = st.tabs(
+    ["Details", "Trend map", "YouTube Shorts", "Memes & formats", "Games", "Media & charts", "Watchlist", "Data sources",
+     "Review"])
 
 with tab_details:
     _accel = view["term"].map(wiki_scores.groupby("term")["accel"].max()).fillna(0) if not wiki_scores.empty else 0
@@ -348,6 +354,12 @@ with tab_wiki:
                      width="stretch", hide_index=True)
 
 with tab_sources:
+    if not health.empty:
+        st.markdown("**Today's collection** (an alert means no rows today, or under a quarter of the usual count)")
+        st.dataframe(health, width="stretch", hide_index=True, column_config={
+            "rows_today": st.column_config.NumberColumn("rows today", format="%d"),
+            "usual_rows": st.column_config.NumberColumn("usual (median of last 14 runs)", format="%d"),
+            "last_data": "last data"})
     st.caption("New sources warm up for 10 days of data before their trends are scored. "
                "Mastodon returns a week of history on its first run; YouTube, Steam, Twitch, Roblox and Imgflip "
                "can't look back, so they need about 10 daily runs.")
@@ -358,6 +370,24 @@ with tab_sources:
         st.markdown("**Rows collected**")
         st.dataframe(counts.assign(source=counts["source"].replace(COUNT_LABELS)),
                      width="stretch", hide_index=True)
+
+with tab_review:
+    log = review.load()
+    st.caption("Each leaderboard term is logged once in data/review/leaderboard_review.csv. Edit that file on "
+               "GitHub (or in a spreadsheet) and set verdict to real, noise or too_late. Precision = real / marked.")
+    if log.empty:
+        st.info("No leaderboard terms logged yet.")
+    else:
+        prec = review.precision(log)
+        if not prec.empty:
+            st.dataframe(prec, width="stretch", hide_index=True,
+                         column_config={"precision": st.column_config.NumberColumn(format="percent")})
+        todo = log[~log["verdict"].isin(review.VERDICTS)]
+        st.markdown(f"**To review** ({len(todo)})")
+        st.dataframe(todo, width="stretch", hide_index=True)
+        if sugg := review.blocklist_suggestions(log):
+            st.markdown("**Blocklist suggestions** (marked noise; paste into config/blocklist.txt)")
+            st.code("\n".join(sugg), language=None)
 
 with st.expander("How the score works"):
     st.markdown("""
