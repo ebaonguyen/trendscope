@@ -139,8 +139,8 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
                 is_new=("is_new", "max"),
                 anomaly=("anomaly", "max"))
            .reset_index())
-    strong = s[s["zscore"] > 2].groupby("term")["source"].nunique()
-    agg["n_sources_agree"] = agg["term"].map(strong).fillna(0).astype(int)
+    agree = s[s["zscore"] > 2].groupby("term")["source"].nunique()
+    agg["n_sources_agree"] = agg["term"].map(agree).fillna(0).astype(int)
     agg["trend_score"] = (agg["best_score"] * (1 + 0.25 * (agg["n_sources_agree"] - 1).clip(lower=0))).round(2)
     agg = _drop_subsumed(agg.sort_values("trend_score", ascending=False))
     agg = agg.groupby("category", group_keys=False).head(max_per_category)

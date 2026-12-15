@@ -34,7 +34,7 @@ def test_get_json_retries_after_a_dropped_connection(monkeypatch):
             raise requests.ConnectionError("reset by peer")
         return Ok()
 
-    monkeypatch.setattr(http._session, "get", fake_get)
+    monkeypatch.setattr(http._session, "request", fake_get)  # Session.get goes through .request
     monkeypatch.setattr(http.time, "sleep", lambda s: None)
     assert http.get_json("https://example.invalid") == {"ok": True}
     assert len(calls) == 2
