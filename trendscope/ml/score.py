@@ -15,7 +15,7 @@ from .. import storage
 from ..config import DATA_DIR, WAREHOUSE, categories, detection
 from ..features import extract_terms
 from ..ingest import google_trends
-from . import clustering, scoring
+from . import clustering, quality, scoring
 
 log = logging.getLogger(__name__)
 
@@ -43,53 +43,11 @@ def default_as_of() -> date:
     return datetime.now(UTC).date() - timedelta(days=1)
 
 
-QUERY_SOURCES = {"bluesky", "youtube", "youtube_views"}
-MIN_HISTORY_DAYS = 10  # a source needs this much history before its spikes mean anything
-
-
-def _query_terms() -> set[str]:
-    """Bluesky/YouTube posts are found by searching these words, so they appear in every
-    result and can't be trends there. Returns each query and each of its words."""
-    out = set()
-    for cfg in categories().values():
-        for q in cfg.get("bluesky_queries", []) + cfg.get("youtube_queries", []):
-            q = q.lower()
-            out.update({q, q.replace(" ", "")} | set(q.split()))  # "pop mart" also matches #popmart
-    return out
-
-
-def source_status(sig: pd.DataFrame, as_of: date) -> pd.DataFrame:
-    """Which sources have enough history to be scored (new sources 'warm up' first).
-
-    A day only counts if the source collected a real amount of data that day (at least a
-    quarter of its typical busy day). A few old posts that show up in search results
-    don't count as history.
-    """
-    cols = ["source", "first_date", "days_of_history", "status"]
-    if sig.empty:
-        return pd.DataFrame(columns=cols)
-    vol = (sig.assign(n=sig["docs"].fillna(1)).groupby(["source", "date"])["n"].sum().reset_index())
-    rows = []
-    for src, g in vol.groupby("source"):
-        busy = g["n"].quantile(0.9)
-        real = g[g["n"] >= 0.25 * busy]
-        days = int(real["date"].nunique())
-        rows.append({"source": src, "first_date": real["date"].min(), "days_of_history": days,
-                     "status": "active" if days >= MIN_HISTORY_DAYS else f"warming up ({days}/{MIN_HISTORY_DAYS} days)"})
-    return pd.DataFrame(rows, columns=cols)
-
-
 def score_terms(as_of: date | None = None) -> pd.DataFrame:
     cfg = detection()
     as_of = as_of or default_as_of()
-    sig = load_signals()
-    status = source_status(sig, as_of)
+    sig, status = quality.clean_signals(load_signals(), as_of, cfg["recent_days"])
     storage.write_mart("source_status", status)
-    active = set(status.loc[status["status"] == "active", "source"])
-    sig = sig[sig["source"].isin(active)]
-    qt = _query_terms()
-    is_query_term = sig["term"].map(lambda t: t in qt or set(t.split()) <= qt)
-    sig = sig[~(sig["source"].isin(QUERY_SOURCES) & is_query_term)]
     text = sig[sig["docs"].notna()]
     ts = sig[sig["docs"].isna()].drop(columns="docs")
     scores = pd.concat([
@@ -204,7 +162,7 @@ def _confirm_with_google_trends(board, as_of, cfg):
     if extra.empty:
         return board
     extra["fetched_at"] = datetime.now(UTC)
-    storage.write_raw("gtrends", extra)  # lands in the warehouse on the next dbt run
+    storage.write_raw("gtrends_confirm", extra)  # audit trail only; never fed back in as a signal
     extra["date"] = pd.to_datetime(extra["date"]).dt.date
     gt = scoring.score_series(extra, as_of, 7, cfg["baseline_days"])  # GT is noisier day to day
     if not gt.empty:

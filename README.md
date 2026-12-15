@@ -198,7 +198,8 @@ data/raw, data/marts         committed data (warehouse.duckdb is rebuilt, not co
 ## Notes and limits
 
 * **Warm-up:** a source is only scored once it has 10 days of real data (see the *Data sources* panel in the dashboard). Hacker News, Wikipedia and Bluesky backfill on their first run (45, 90 and 28 days); YouTube, Steam and Twitch can't look back, so they build history day by day and switch on after about 10 daily runs.
-* **Search bias:** Bluesky and YouTube posts are found by searching `bluesky_queries` / `youtube_queries`, so those words are excluded as trends for those sources. A word counts once per account per day, so one bot repeating it doesn't make a trend.
+* **Noise filtering** (one shared step for every source and category, `trendscope/ml/quality.py`): words in `config/blocklist.txt` (calendar words, everyday chatter, places, sports leagues; edit freely); each source's own search words; single everyday English words (via `wordfreq`); words that aren't at least 2x more common in their category than on average; and terms with fewer than 12 distinct accounts in 3 days. A word counts once per account per day, so one bot repeating it doesn't make a trend.
+* **Google Trends check:** top discovered terms are looked up on Google Trends only to set `gt_confirmed`; those lookups are stored in `data/raw/gtrends_confirm` and never count as a second source.
 * Google Trends via `pytrends` is unofficial and often rate-limited from cloud IPs; failures are logged and skipped.
 * Scores are relative signals for ranking, not forecasts.
 

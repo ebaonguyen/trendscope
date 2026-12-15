@@ -13,6 +13,7 @@ scikit-learn>=1.5
 requests>=2.31
 pyyaml>=6
 pytrends>=4.9
+wordfreq>=3.1        # drops everyday English words from discovered terms
 mlflow>=3.0
 streamlit>=1.40
 plotly>=5.20

@@ -60,6 +60,6 @@ hackernews:
 detection:
   recent_days: 3        # window we call "now"
   baseline_days: 28     # window we compare against
-  min_recent_docs: 5    # ignore terms with too little support
+  min_recent_docs: 12   # distinct accounts/posts in the last 3 days; less is noise
   top_k: 50             # how many emerging terms to keep per run
   confirm_with_google_trends: 10   # top discovered terms to double-check on Google Trends

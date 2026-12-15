@@ -1,0 +1,107 @@
+"""One shared cleaning step for every signal before scoring.
+
+Applied to all categories and sources (Reddit, Bluesky, YouTube, HN, Wikipedia, Google Trends):
+
+1. Warm-up        sources need 10 days of real data before they're scored
+2. Blocklist      config/blocklist.txt: calendar words, everyday chatter, places, leagues
+3. Search terms   Bluesky/YouTube posts are found by searching these words, so they can't
+                  be trends for those sources
+4. Common words   single everyday English words (wordfreq Zipf >= 4.5: "perfect", "week",
+                  "play", "cake") are dropped from text sources; phrases like
+                  "dubai chocolate" and rare words like "matcha" or "labubu" stay
+5. Specificity    in multi-category text sources a term must be >= 2x more common in its
+                  category than on average (drops generic words and off-topic keyword hits)
+6. Support        a minimum number of distinct accounts (min_recent_docs) is applied later
+                  in scoring.score_series
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+from functools import lru_cache
+
+import pandas as pd
+
+from ..config import ROOT, categories
+
+QUERY_SOURCES = {"bluesky", "youtube", "youtube_views"}
+MIN_HISTORY_DAYS = 10
+MIN_LIFT = 2.0
+COMMON_ZIPF = 4.5  # Zipf 4.5 ~ 30 uses per million words; "matcha" is 2.7, "week" is 5.6
+
+
+@lru_cache
+def blocklist() -> frozenset[str]:
+    path = ROOT / "config" / "blocklist.txt"
+    if not path.exists():
+        return frozenset()
+    lines = (ln.split("#", 1)[0].strip().lower() for ln in path.read_text().splitlines())
+    return frozenset(ln for ln in lines if ln)
+
+
+def query_terms() -> set[str]:
+    """Each Bluesky/YouTube search query, its words, and its #hashtag form."""
+    out = set()
+    for cfg in categories().values():
+        for q in cfg.get("bluesky_queries", []) + cfg.get("youtube_queries", []):
+            q = q.lower()
+            out.update({q, q.replace(" ", "")} | set(q.split()))
+    return out
+
+
+def _covered(term: str, words: set[str] | frozenset[str]) -> bool:
+    """True if the term is in the list, or every word of it is (e.g. 'christmas eve')."""
+    return term in words or set(term.split()) <= words
+
+
+@lru_cache(maxsize=200_000)
+def is_common_word(term: str) -> bool:
+    if " " in term:
+        return False
+    try:
+        from wordfreq import zipf_frequency
+    except ImportError:  # optional dependency; skip this filter if missing
+        return False
+    return zipf_frequency(term, "en") >= COMMON_ZIPF
+
+
+def source_status(sig: pd.DataFrame, as_of: date) -> pd.DataFrame:
+    """A day only counts if the source collected at least a quarter of its typical busy day."""
+    cols = ["source", "first_date", "days_of_history", "status"]
+    if sig.empty:
+        return pd.DataFrame(columns=cols)
+    vol = sig.assign(n=sig["docs"].fillna(1)).groupby(["source", "date"])["n"].sum().reset_index()
+    rows = []
+    for src, g in vol.groupby("source"):
+        real = g[g["n"] >= 0.25 * g["n"].quantile(0.9)]
+        days = int(real["date"].nunique())
+        rows.append({"source": src, "first_date": real["date"].min(), "days_of_history": days,
+                     "status": "active" if days >= MIN_HISTORY_DAYS else f"warming up ({days}/{MIN_HISTORY_DAYS} days)"})
+    return pd.DataFrame(rows, columns=cols)
+
+
+def category_specific(sig: pd.DataFrame, as_of: date, recent_days: int) -> pd.DataFrame:
+    text = sig[sig["docs"].notna()]
+    n_cats = text.groupby("source")["category"].nunique()
+    multi = set(n_cats[n_cats >= 3].index)
+    recent = text[text["source"].isin(multi) & (text["date"] > as_of - timedelta(days=recent_days))]
+    if recent.empty:
+        return sig
+    cat = recent.groupby(["source", "category", "term"])["value"].sum().rename("cat").reset_index()
+    total = cat.groupby(["source", "term"])["cat"].sum().rename("total").reset_index()
+    lift = cat.merge(total, on=["source", "term"])
+    lift["avg"] = lift["total"] / lift["source"].map(n_cats)
+    specific = lift[lift["cat"] >= MIN_LIFT * lift["avg"]][["source", "category", "term"]]
+    in_multi = sig["source"].isin(multi)
+    return pd.concat([sig[~in_multi], sig[in_multi].merge(specific, on=["source", "category", "term"])],
+                     ignore_index=True)
+
+
+def clean_signals(sig: pd.DataFrame, as_of: date, recent_days: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Returns (cleaned signals, source status)."""
+    status = source_status(sig, as_of)
+    sig = sig[sig["source"].isin(set(status.loc[status["status"] == "active", "source"]))]
+    block, qt = blocklist(), query_terms()
+    sig = sig[~sig["term"].map(lambda t: _covered(t, block))]
+    sig = sig[~(sig["source"].isin(QUERY_SOURCES) & sig["term"].map(lambda t: _covered(t, qt)))]
+    sig = sig[~(sig["docs"].notna() & sig["term"].map(is_common_word))]
+    return category_specific(sig, as_of, recent_days), status
