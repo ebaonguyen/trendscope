@@ -1,0 +1,20 @@
+version: 2
+
+# Raw landing zone written by the ingest tasks: one Parquet file per source per day.
+sources:
+  - name: raw
+    meta:
+      external_location: "read_parquet('{{ env_var('TRENDSCOPE_DATA', '../data') }}/raw/{name}/*.parquet', union_by_name = true)"
+    tables:
+      - name: reddit_posts
+        description: Reddit post titles from configured subreddits (new + top of day).
+      - name: hn_posts
+        description: Hacker News stories from the Algolia API.
+      - name: bsky_posts
+        description: Bluesky posts matching each category's search queries.
+      - name: wiki_pageviews
+        description: Daily Wikipedia pageviews for watchlist articles. Overlapping windows across runs.
+      - name: wiki_top
+        description: The day's top 1000 English Wikipedia articles.
+      - name: gtrends
+        description: Google Trends interest (0-100, relative per request). One snapshot per fetch.

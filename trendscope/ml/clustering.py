@@ -10,7 +10,7 @@ import pandas as pd
 from sklearn.cluster import AgglomerativeClustering
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-from .terms import extract_terms, tokenize
+from ..features import extract_terms, tokenize
 
 
 def cluster_terms(board: pd.DataFrame, posts: pd.DataFrame, distance_threshold: float = 0.85) -> pd.DataFrame:

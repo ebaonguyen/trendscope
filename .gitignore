@@ -2,6 +2,16 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
+.ruff_cache/
 .env
-*.duckdb
-*.duckdb.wal
+# rebuilt by dbt from data/raw on every run
+data/warehouse.duckdb*
+# dbt build output
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+# local Dagster instance
+.dagster/
+superset_home/
+dbt/.user.yml
+mlruns/

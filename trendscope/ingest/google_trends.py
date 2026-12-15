@@ -22,7 +22,12 @@ def fetch_terms(terms: list[tuple[str, str]], timeframe: str = "today 3-m") -> p
     except ImportError:
         log.warning("pytrends not installed, skipping Google Trends")
         return pd.DataFrame()
-    py = TrendReq(hl="en-US", tz=0, retries=2, backoff_factor=1.0)
+    # retries/backoff must stay 0: pytrends passes a urllib3 argument that urllib3 2.x removed.
+    try:
+        py = TrendReq(hl="en-US", tz=0, retries=0, backoff_factor=0)
+    except Exception as e:  # noqa: BLE001  the constructor already calls Google
+        log.warning("google trends unavailable: %s", e)
+        return pd.DataFrame()
     frames = []
     for category, term in terms:
         try:

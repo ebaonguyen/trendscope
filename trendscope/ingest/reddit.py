@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 import requests
@@ -61,7 +61,7 @@ def ingest() -> pd.DataFrame:
                         "source": "reddit",
                         "category": category,
                         "channel": sub,
-                        "created_at": datetime.fromtimestamp(p["created_utc"], tz=timezone.utc),
+                        "created_at": datetime.fromtimestamp(p["created_utc"], tz=UTC),
                         "title": p.get("title", ""),
                         "body": (p.get("selftext") or "")[:500],
                         "score": p.get("score", 0),

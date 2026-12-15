@@ -1,21 +1,26 @@
 name: daily-trend-run
 
+# The same Dagster job the local schedule runs, launched by GitHub's free cron.
 on:
   schedule:
-    - cron: "17 13 * * *"   # every day at 13:17 UTC (off the hour to dodge the cron rush)
+    - cron: "17 13 * * *"   # every day at 13:17 UTC
   workflow_dispatch:        # "Run workflow" button for manual runs
 
 permissions:
-  contents: write           # lets the job commit the new data back
+  contents: write           # lets the job commit new data back
 
 concurrency:
   group: daily-trend-run
   cancel-in-progress: false
 
+env:
+  DO_NOT_TRACK: "1"
+  MLFLOW_DISABLE_TELEMETRY: "true"
+
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -24,13 +29,16 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: pytest -q
-      - name: Run pipeline
+      - name: Parse dbt project (builds the manifest Dagster reads)
+        working-directory: dbt
+        run: dbt parse --quiet
+      - name: Materialize all assets (ingest -> dbt build + tests -> ML)
         env:
           REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
           REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
-          PREFECT_LOGGING_LEVEL: INFO
-          PREFECT_SERVER_ANALYTICS_ENABLED: "false"
-        run: python -m trendscope.flows
+          BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
+        run: dagster asset materialize -m trendscope.definitions --select '*'
       - name: Commit new data
         run: |
           git config user.name "trendscope-bot"

@@ -1,7 +1,8 @@
 """Generate SYNTHETIC data so you can try the pipeline and dashboard offline.
 
   TRENDSCOPE_ROOT=/tmp/demo python scripts/seed_demo.py
-  TRENDSCOPE_ROOT=/tmp/demo python -m trendscope.flows --detect-only
+  (cd dbt && TRENDSCOPE_DATA=/tmp/demo/data dbt parse --quiet)
+  TRENDSCOPE_ROOT=/tmp/demo dagster asset materialize -m trendscope.definitions --select 'key:stg_* or key:int_* or key:fct_* or group:ml'
   TRENDSCOPE_ROOT=/tmp/demo streamlit run app/streamlit_app.py
 
 Never point this at the real data/ folder: it writes fake posts.
@@ -12,7 +13,7 @@ import os
 import random
 import shutil
 import sys
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -26,6 +27,7 @@ shutil.copy(Path(__file__).parents[1] / "config" / "sources.yaml", root / "confi
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from trendscope import storage  # noqa: E402  (import after TRENDSCOPE_ROOT is set)
 
+storage.ensure_schemas()
 random.seed(7)
 today = date.today()
 DAYS = 45
@@ -63,7 +65,7 @@ for d in range(DAYS):
 
 posts = pd.DataFrame([{
     "id": f"demo_{i}", "source": "reddit", "category": c, "channel": c,
-    "created_at": datetime.combine(dy, time(12), tzinfo=timezone.utc),
+    "created_at": datetime.combine(dy, time(12), tzinfo=UTC),
     "title": t, "body": "", "score": random.randint(1, 500), "num_comments": 3, "url": "",
 } for i, c, dy, t in rows])
 storage.write_raw("reddit_posts", posts, today)

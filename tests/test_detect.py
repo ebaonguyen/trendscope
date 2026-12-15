@@ -2,7 +2,8 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from trendscope.detect import scoring, terms
+from trendscope import features as terms
+from trendscope.ml import scoring
 
 AS_OF = date(2026, 6, 30)
 

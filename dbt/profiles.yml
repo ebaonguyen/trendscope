@@ -1,0 +1,11 @@
+trendscope:
+  target: "{{ env_var('DBT_TARGET', 'local') }}"
+  outputs:
+    local:              # a DuckDB file next to the raw data (rebuilt every run, not committed)
+      type: duckdb
+      path: "{{ env_var('TRENDSCOPE_WAREHOUSE', env_var('TRENDSCOPE_DATA', '../data') ~ '/warehouse.duckdb') }}"
+      threads: 4
+    motherduck:         # optional: hosted DuckDB on MotherDuck's free tier (needs MOTHERDUCK_TOKEN)
+      type: duckdb
+      path: "md:trendscope"
+      threads: 4

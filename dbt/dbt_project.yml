@@ -1,0 +1,24 @@
+name: trendscope
+version: "0.2.0"
+profile: trendscope
+config-version: 2
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+# Raw data location comes from the TRENDSCOPE_DATA env var (default ../data), see models/sources.yml.
+
+models:
+  trendscope:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: table
+    marts:
+      +materialized: table
+
+flags:
+  send_anonymous_usage_stats: false

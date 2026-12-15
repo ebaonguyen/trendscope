@@ -1,11 +1,20 @@
+# Pipeline (Dagster + dbt + ML). The dashboard has its own lighter app/requirements.txt.
+dagster==1.13.*
+dagster-webserver==1.13.*
+dagster-dbt==0.29.*
+dbt-core==1.12.*
+dbt-duckdb==1.12.*
 duckdb>=1.1
+protobuf>=6,<7          # dbt-core needs protobuf 6
+grpcio-health-checking<1.82   # newer versions require protobuf 7
 pandas>=2.2
 pyarrow>=15
 scikit-learn>=1.5
 requests>=2.31
 pyyaml>=6
 pytrends>=4.9
-prefect>=3.0
+mlflow>=3.0
 streamlit>=1.40
 plotly>=5.20
 pytest>=8
+ruff>=0.6

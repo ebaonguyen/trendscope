@@ -1,0 +1,35 @@
+version: 2
+
+models:
+  - name: stg_posts
+    description: De-duplicated posts from every discovery source.
+    columns:
+      - name: post_id
+        data_tests: [unique, not_null]
+      - name: source
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [reddit, hackernews, bluesky]
+      - name: post_date
+        data_tests: [not_null]
+
+  - name: int_post_terms
+    description: One row per (post, term). Built with a dbt Python model.
+
+  - name: int_term_daily
+    description: Daily mentions per 1,000 posts for each term.
+    columns:
+      - name: docs
+        data_tests: [not_null]
+
+  - name: fct_term_signals
+    description: Input to the emergence-scoring ML step.
+    columns:
+      - name: term
+        data_tests: [not_null]
+      - name: value
+        data_tests: [not_null]
+
+  - name: fct_wiki_top_daily
+    description: Daily views of trending Wikipedia articles.

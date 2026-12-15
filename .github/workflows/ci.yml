@@ -3,6 +3,11 @@ on:
   push:
     paths-ignore: ["data/**"]
   pull_request:
+
+env:
+  DO_NOT_TRACK: "1"
+  MLFLOW_DISABLE_TELEMETRY: "true"
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -13,8 +18,13 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
+      - run: ruff check .
       - run: pytest -q
-      - name: Smoke test on synthetic data
+      - name: dbt + Dagster end to end on synthetic data
+        env:
+          TRENDSCOPE_ROOT: /tmp/demo
+          TRENDSCOPE_DATA: /tmp/demo/data
         run: |
-          TRENDSCOPE_ROOT=/tmp/demo python scripts/seed_demo.py
-          TRENDSCOPE_ROOT=/tmp/demo python -m trendscope.flows --detect-only
+          python scripts/seed_demo.py
+          (cd dbt && dbt parse --quiet)
+          dagster asset materialize -m trendscope.definitions --select 'key:stg_* or key:int_* or key:fct_* or group:ml'

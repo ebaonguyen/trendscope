@@ -1,28 +1,59 @@
-"""Storage layer: append-only daily Parquet files, queried through DuckDB.
+"""Raw storage: append-only daily Parquet files (the 'landing zone').
 
-Layout
   data/raw/<dataset>/<YYYY-MM-DD>.parquet   one file per dataset per run day
-  data/marts/<table>.parquet                derived tables the dashboard reads
-
-Parquet keeps the repo diff-friendly (one new small file per day) and DuckDB
-reads the whole folder with a glob, so there's no database server to run.
+  data/raw/<dataset>/_schema.parquet        empty file with the column types, so dbt
+                                            can read a dataset before its first rows land
+  data/warehouse.duckdb                     built by dbt from data/raw (not committed)
+  data/marts/<table>.parquet                small exports the dashboard reads (committed)
 """
 from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
 
-import duckdb
 import pandas as pd
+import pyarrow as pa
 
 from .config import MARTS_DIR, RAW_DIR
+
+_POST = pa.schema([
+    ("id", pa.string()), ("source", pa.string()), ("category", pa.string()), ("channel", pa.string()),
+    ("created_at", pa.timestamp("us", tz="UTC")), ("title", pa.string()), ("body", pa.string()),
+    ("score", pa.int64()), ("num_comments", pa.int64()), ("url", pa.string()),
+])
+_SIGNAL = [("date", pa.date32()), ("source", pa.string()), ("category", pa.string()),
+           ("term", pa.string()), ("value", pa.float64())]
+
+SCHEMAS: dict[str, pa.Schema] = {
+    "reddit_posts": _POST,
+    "hn_posts": _POST,
+    "bsky_posts": _POST,
+    "wiki_pageviews": pa.schema(_SIGNAL),
+    "wiki_top": pa.schema([("date", pa.date32()), ("article", pa.string()),
+                           ("views", pa.int64()), ("rank", pa.int64())]),
+    "gtrends": pa.schema(_SIGNAL + [("fetched_at", pa.timestamp("us", tz="UTC"))]),
+}
+
+
+def ensure_schemas() -> None:
+    for name, schema in SCHEMAS.items():
+        path = RAW_DIR / name / "_schema.parquet"
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            pa.Table.from_pylist([], schema=schema).to_pandas().to_parquet(path, index=False)
+
+
+def _conform(dataset: str, df: pd.DataFrame) -> pd.DataFrame:
+    schema = SCHEMAS[dataset]
+    df = df.reindex(columns=schema.names)
+    return pa.Table.from_pandas(df, schema=schema, preserve_index=False).to_pandas()
 
 
 def write_raw(dataset: str, df: pd.DataFrame, run_date: date | None = None) -> Path | None:
     if df is None or df.empty:
         return None
-    run_date = run_date or date.today()
-    out = RAW_DIR / dataset / f"{run_date.isoformat()}.parquet"
+    df = _conform(dataset, df)
+    out = RAW_DIR / dataset / f"{(run_date or date.today()).isoformat()}.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.exists():  # re-running the same day merges instead of clobbering
         df = pd.concat([pd.read_parquet(out), df], ignore_index=True).drop_duplicates()
@@ -30,24 +61,12 @@ def write_raw(dataset: str, df: pd.DataFrame, run_date: date | None = None) -> P
     return out
 
 
+def has_rows(dataset: str) -> bool:
+    return any(p.name != "_schema.parquet" for p in (RAW_DIR / dataset).glob("*.parquet"))
+
+
 def write_mart(table: str, df: pd.DataFrame) -> Path:
     MARTS_DIR.mkdir(parents=True, exist_ok=True)
     out = MARTS_DIR / f"{table}.parquet"
     df.to_parquet(out, index=False)
     return out
-
-
-def raw_glob(dataset: str) -> str:
-    return str(RAW_DIR / dataset / "*.parquet")
-
-
-def has_raw(dataset: str) -> bool:
-    return any((RAW_DIR / dataset).glob("*.parquet"))
-
-
-def query(sql: str, **params) -> pd.DataFrame:
-    """Run SQL against raw data. Use {dataset} placeholders, e.g. FROM {reddit_posts}."""
-    datasets = {p.name: f"read_parquet('{raw_glob(p.name)}', union_by_name=true)"
-                for p in RAW_DIR.glob("*") if p.is_dir() and has_raw(p.name)}
-    with duckdb.connect() as con:
-        return con.execute(sql.format(**datasets), params or None).df()

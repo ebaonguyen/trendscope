@@ -1,0 +1,14 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Dagster UI", "type": "shell", "command": "dagster dev -m trendscope.definitions", "isBackground": true, "problemMatcher": [] },
+    { "label": "Run full pipeline", "type": "shell", "command": "cd dbt && dbt parse --quiet && cd .. && dagster asset materialize -m trendscope.definitions --select '*'", "problemMatcher": [] },
+    { "label": "Re-score (ML only)", "type": "shell", "command": "dagster asset materialize -m trendscope.definitions --select 'group:ml'", "problemMatcher": [] },
+    { "label": "dbt build", "type": "shell", "command": "dbt build", "options": { "cwd": "${workspaceFolder}/dbt" }, "problemMatcher": [] },
+    { "label": "Tests", "type": "shell", "command": "pytest -q", "group": "test", "problemMatcher": [] },
+    { "label": "Lint", "type": "shell", "command": "ruff check .", "problemMatcher": [] },
+    { "label": "Streamlit dashboard", "type": "shell", "command": "streamlit run app/streamlit_app.py", "isBackground": true, "problemMatcher": [] },
+    { "label": "MLflow UI", "type": "shell", "command": "mlflow ui --backend-store-uri sqlite:///data/mlflow.db --port 5000", "isBackground": true, "problemMatcher": [] },
+    { "label": "Docker: start all", "type": "shell", "command": "docker compose up --build -d", "problemMatcher": [] }
+  ]
+}

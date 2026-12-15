@@ -1,0 +1,28 @@
+# docker compose up --build
+#   Dagster UI   http://localhost:3000   (daily schedule runs while this is up)
+#   Streamlit    http://localhost:8501
+#   Superset     http://localhost:8088   (admin / admin)
+services:
+  dagster:
+    build: .
+    env_file: [{ path: .env, required: false }]
+    volumes:
+      - ./data:/app/data            # raw + marts + warehouse persist on your disk
+      - ./config:/app/config
+    ports: ["3000:3000"]
+
+  dashboard:
+    build: .
+    command: ["streamlit", "run", "app/streamlit_app.py", "--server.address=0.0.0.0"]
+    volumes: ["./data:/app/data"]
+    ports: ["8501:8501"]
+
+  superset:
+    build: { context: ., dockerfile: docker/superset.Dockerfile }
+    volumes:
+      - ./data:/data:ro
+      - superset_home:/app/superset_home
+    ports: ["8088:8088"]
+
+volumes:
+  superset_home:

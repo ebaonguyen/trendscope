@@ -1,0 +1,139 @@
+"""Dagster definitions: the whole pipeline as software-defined assets.
+
+    raw/*  (Python ingest assets, one per source)
+      -> dbt models: stg_* -> int_* -> fct_term_signals, fct_wiki_top_daily   (dagster-dbt)
+        -> trend_scores -> leaderboard, wiki_breakouts                          (ML assets)
+
+Local UI:   dagster dev -m trendscope.definitions
+CLI run:    dagster asset materialize -m trendscope.definitions --select '*'
+"""
+
+import logging
+
+import dagster as dg
+import pandas as pd
+from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
+
+from . import storage
+from .config import DBT_DIR
+from .ingest import bluesky, google_trends, hackernews, reddit, wikipedia
+from .ml import score
+
+log = logging.getLogger(__name__)
+dbt_project = DbtProject(project_dir=DBT_DIR, profiles_dir=DBT_DIR)
+dbt_project.prepare_if_dev()  # `dagster dev` re-parses the dbt project on reload
+
+
+# ---------- ingest (raw landing zone) ----------
+# Each source is best-effort: an API outage logs a warning and records 0 rows
+# instead of failing the run, so the other sources still flow through to the dashboard.
+
+def _land(context: dg.AssetExecutionContext, dataset: str, fetch) -> dg.MaterializeResult:
+    storage.ensure_schemas()
+    try:
+        df = fetch()
+    except Exception as e:  # noqa: BLE001
+        context.log.warning(f"{dataset}: source failed, skipping this run: {e}")
+        df = pd.DataFrame()
+    path = storage.write_raw(dataset, df)
+    return dg.MaterializeResult(metadata={"rows": len(df), "file": str(path) if path else "none"})
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Reddit posts (needs REDDIT_CLIENT_ID/SECRET from cloud runners).")
+def reddit_posts(context):
+    return _land(context, "reddit_posts", reddit.ingest)
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Hacker News stories via Algolia. Backfills 45 days on first run.")
+def hn_posts(context):
+    return _land(context, "hn_posts", lambda: hackernews.ingest(days=2 if storage.has_rows("hn_posts") else 45))
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Bluesky posts for each category's search queries (needs BSKY_HANDLE/APP_PASSWORD).")
+def bsky_posts(context):
+    return _land(context, "bsky_posts", bluesky.ingest)
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Daily Wikipedia pageviews for watchlist articles. Backfills 90 days on first run.")
+def wiki_pageviews(context):
+    return _land(context, "wiki_pageviews",
+                 lambda: wikipedia.ingest_watchlist(days=10 if storage.has_rows("wiki_pageviews") else 90))
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Top 1000 English Wikipedia articles per day.")
+def wiki_top(context):
+    return _land(context, "wiki_top", lambda: wikipedia.ingest_top(days=2 if storage.has_rows("wiki_top") else 35))
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Google Trends interest for watchlist terms (unofficial API, often rate-limited).")
+def gtrends(context):
+    def fetch():
+        df = google_trends.ingest_watchlist()
+        if not df.empty:
+            df["fetched_at"] = pd.Timestamp.now(tz="UTC")
+        return df
+    return _land(context, "gtrends", fetch)
+
+
+# ---------- transform (dbt) ----------
+
+@dbt_assets(manifest=dbt_project.manifest_path, project=dbt_project)
+def dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
+    yield from dbt.cli(["build"], context=context).stream()
+
+
+# ---------- ML ----------
+
+@dg.asset(deps=[dg.AssetKey("fct_term_signals")], group_name="ml", compute_kind="scikit-learn",
+          description="Velocity, z-score, acceleration, novelty and Isolation Forest outlier flag per series.")
+def trend_scores(context) -> pd.DataFrame:
+    scores = score.score_terms()
+    context.add_output_metadata({"series": len(scores), "anomalies": int(scores["anomaly"].sum()) if len(scores) else 0})
+    return scores
+
+
+@dg.asset(deps=[dg.AssetKey("stg_posts")], group_name="ml", compute_kind="scikit-learn",
+          description="Ranked emerging terms with topic clusters; exported for the dashboards and logged to MLflow.")
+def leaderboard(context, trend_scores: pd.DataFrame) -> pd.DataFrame:
+    board = score.build_leaderboard(trend_scores)
+    if not board.empty:
+        context.add_output_metadata({
+            "terms": len(board),
+            "preview": dg.MetadataValue.md("\n".join(
+                f"{i + 1}. **{r.term}** ({r.category}) {r.trend_score:.1f}" for i, r in enumerate(board.head(10).itertuples()))),
+        })
+    return board
+
+
+@dg.asset(deps=[dg.AssetKey("fct_wiki_top_daily")], group_name="ml", compute_kind="python",
+          description="General-interest Wikipedia articles breaking out vs their own history.")
+def wiki_breakouts(context) -> pd.DataFrame:
+    return score.wiki_breakouts()
+
+
+@dg.asset_check(asset=leaderboard, description="The pipeline should surface at least a few emerging terms.")
+def leaderboard_not_empty(leaderboard: pd.DataFrame) -> dg.AssetCheckResult:
+    return dg.AssetCheckResult(passed=len(leaderboard) >= 5, metadata={"terms": len(leaderboard)})
+
+
+# ---------- jobs & schedules ----------
+
+daily_job = dg.define_asset_job("daily_refresh", selection=dg.AssetSelection.all())
+
+defs = dg.Definitions(
+    assets=[reddit_posts, hn_posts, bsky_posts, wiki_pageviews, wiki_top, gtrends,
+            dbt_models, trend_scores, leaderboard, wiki_breakouts],
+    asset_checks=[leaderboard_not_empty],
+    jobs=[daily_job],
+    # Active when the Dagster daemon is running (e.g. `docker compose up`).
+    # In GitHub Actions the same job is launched by cron instead.
+    schedules=[dg.ScheduleDefinition(job=daily_job, cron_schedule="17 13 * * *",
+                                     default_status=dg.DefaultScheduleStatus.RUNNING)],
+    resources={"dbt": DbtCliResource(project_dir=dbt_project)},
+)

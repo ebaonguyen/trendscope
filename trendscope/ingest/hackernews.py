@@ -1,7 +1,7 @@
 """Hacker News story titles via the free Algolia API (no key, supports backfill)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
@@ -12,8 +12,8 @@ API = "https://hn.algolia.com/api/v1/search_by_date"
 
 
 def ingest(days: int = 1) -> pd.DataFrame:
-    category = load_config().get("hackernews", {}).get("category", "tech_gadgets")
-    end = datetime.now(timezone.utc)
+    category = load_config().get("hackernews", {}).get("category", "tech_news")
+    end = datetime.now(UTC)
     rows = []
     # Walk day by day so each request stays under the 1000-hit page cap.
     for d in range(days):
@@ -32,7 +32,7 @@ def ingest(days: int = 1) -> pd.DataFrame:
                     "source": "hackernews",
                     "category": category,
                     "channel": "hackernews",
-                    "created_at": datetime.fromtimestamp(h["created_at_i"], tz=timezone.utc),
+                    "created_at": datetime.fromtimestamp(h["created_at_i"], tz=UTC),
                     "title": h.get("title") or "",
                     "body": "",
                     "score": h.get("points") or 0,

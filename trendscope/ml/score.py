@@ -1,0 +1,172 @@
+"""ML step: read dbt's fct_term_signals, score emergence, cluster topics, export marts.
+
+Runs as Dagster assets (see trendscope/definitions.py). Every run is logged to MLflow.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from datetime import UTC, date, datetime, timedelta
+
+import duckdb
+import pandas as pd
+
+from .. import storage
+from ..config import DATA_DIR, WAREHOUSE, categories, detection
+from ..features import extract_terms
+from ..ingest import google_trends
+from . import clustering, scoring
+
+log = logging.getLogger(__name__)
+
+
+def _read(sql: str) -> pd.DataFrame:
+    with duckdb.connect(str(WAREHOUSE), read_only=True) as con:
+        return con.execute(sql).df()
+
+
+def load_signals() -> pd.DataFrame:
+    df = _read("select signal_date as date, source, category, term, value, docs from fct_term_signals")
+    df["date"] = pd.to_datetime(df["date"]).dt.date
+    return df
+
+
+def load_posts(since: date) -> pd.DataFrame:
+    df = _read(f"""select post_id as id, source, channel, post_date as date, title, text, score, url
+                   from stg_posts where post_date >= date '{since.isoformat()}'""")
+    df["date"] = pd.to_datetime(df["date"]).dt.date
+    return df
+
+
+def default_as_of() -> date:
+    # Wikipedia publishes a day late, so score through yesterday (UTC) for every source.
+    return datetime.now(UTC).date() - timedelta(days=1)
+
+
+def score_terms(as_of: date | None = None) -> pd.DataFrame:
+    cfg = detection()
+    as_of = as_of or default_as_of()
+    sig = load_signals()
+    text = sig[sig["docs"].notna()]
+    ts = sig[sig["docs"].isna()].drop(columns="docs")
+    scores = pd.concat([
+        scoring.score_series(text, as_of, cfg["recent_days"], cfg["baseline_days"], cfg["min_recent_docs"]),
+        scoring.score_series(ts, as_of, cfg["recent_days"], cfg["baseline_days"]),
+    ], ignore_index=True)
+    storage.write_mart("trend_scores", scores)
+    return scores
+
+
+def build_leaderboard(scores: pd.DataFrame, confirm: bool = True) -> pd.DataFrame:
+    cfg = detection()
+    if scores.empty:
+        return pd.DataFrame()
+    as_of = scores["as_of"].iloc[0]
+    board = scoring.leaderboard(scores, top_k=cfg["top_k"])
+    board["gt_confirmed"] = pd.NA
+    if confirm and cfg.get("confirm_with_google_trends") and not board.empty:
+        board = _confirm_with_google_trends(board, as_of, cfg)
+    posts = load_posts(as_of - timedelta(days=cfg["recent_days"] + 3))
+    board = clustering.cluster_terms(board, posts)
+    board["as_of"] = as_of
+
+    storage.write_mart("leaderboard", board)
+    storage.write_mart("sample_posts", _sample_posts(board, posts))
+    storage.write_mart("timeseries", _timeseries_for(board, as_of))
+    _append_history(board)
+    _log_mlflow(board, scores, cfg)
+    return board
+
+
+def wiki_breakouts(as_of: date | None = None, top_k: int = 30) -> pd.DataFrame:
+    cfg = detection()
+    as_of = as_of or default_as_of()
+    top = _read("select signal_date as date, source, category, term, value from fct_wiki_top_daily")
+    scored = scoring.score_series(top, as_of, cfg["recent_days"], cfg["baseline_days"]).head(top_k)
+    storage.write_mart("wiki_breakouts", scored)
+    return scored
+
+
+# ---------- helpers ----------
+
+def _confirm_with_google_trends(board, as_of, cfg):
+    watched = {t.lower() for c in categories().values() for t in c.get("google_trends", [])}
+    todo = [(r.category, r.term) for r in board.itertuples()
+            if "google_trends" not in r.sources and r.term not in watched][: cfg["confirm_with_google_trends"]]
+    extra = google_trends.fetch_terms(todo) if todo else pd.DataFrame()
+    if extra.empty:
+        return board
+    extra["fetched_at"] = datetime.now(UTC)
+    storage.write_raw("gtrends", extra)  # lands in the warehouse on the next dbt run
+    extra["date"] = pd.to_datetime(extra["date"]).dt.date
+    gt = scoring.score_series(extra, as_of, 7, cfg["baseline_days"])  # GT is noisier day to day
+    if not gt.empty:
+        board["gt_confirmed"] = board["term"].map(gt.set_index("term")["zscore"] > 1.5).astype("boolean")
+    return board
+
+
+def _timeseries_for(board, as_of, days=90):
+    if board.empty:
+        return pd.DataFrame(columns=["date", "source", "term", "value", "docs"])
+    terms = ", ".join("'" + t.replace("'", "''") + "'" for t in board["term"])
+    df = _read(f"""select signal_date as date, source, term, sum(value) as value, sum(docs) as docs
+                   from fct_term_signals
+                   where term in ({terms}) and signal_date >= date '{(as_of - timedelta(days=days)).isoformat()}'
+                   group by all order by date""")
+    df["date"] = pd.to_datetime(df["date"]).dt.date
+    return df
+
+
+def _sample_posts(board, posts, per_term=5):
+    cols = ["term", "title", "url", "score", "source", "channel", "date"]
+    if board.empty or posts.empty:
+        return pd.DataFrame(columns=cols)
+    post_terms = posts["text"].map(extract_terms)
+    rows = [posts[post_terms.map(lambda ts, t=term: t in ts)].nlargest(per_term, "score").assign(term=term)[cols]
+            for term in board["term"]]
+    return pd.concat(rows, ignore_index=True)
+
+
+def _append_history(board):
+    """Keep each day's leaderboard so the dashboard can show rank changes."""
+    path = storage.MARTS_DIR / "leaderboard_history.parquet"
+    cols = ["as_of", "term", "category", "trend_score", "topic"]
+    hist = pd.read_parquet(path) if path.exists() else pd.DataFrame(columns=cols)
+    hist = hist[hist["as_of"] != board["as_of"].iloc[0]] if not board.empty else hist
+    pd.concat([hist, board[cols]], ignore_index=True).to_parquet(path, index=False)
+
+
+def _log_mlflow(board, scores, cfg):
+    """Track each scoring run: parameters, summary metrics, and the leaderboard itself."""
+    try:
+        import mlflow
+    except ImportError:
+        log.info("mlflow not installed, skipping run tracking")
+        return
+    # Default: a SQLite tracking DB committed with the data, so run history survives CI runs.
+    # Browse it with: mlflow ui --backend-store-uri sqlite:///data/mlflow.db
+    mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", f"sqlite:///{(DATA_DIR / 'mlflow.db').resolve()}"))
+    try:
+        _log_run(mlflow, board, scores, cfg)
+    except Exception as e:  # noqa: BLE001  tracking must never break the pipeline
+        log.warning("mlflow logging failed: %s", e)
+
+
+def _log_run(mlflow, board, scores, cfg):
+    name = "trendscope-emergence"
+    if mlflow.get_experiment_by_name(name) is None:  # keep artifacts next to the tracking DB
+        mlflow.create_experiment(name, artifact_location=(DATA_DIR / "mlartifacts").resolve().as_uri())
+    mlflow.set_experiment(name)
+    with mlflow.start_run(run_name=f"daily-{board['as_of'].iloc[0] if not board.empty else 'empty'}"):
+        mlflow.log_params({k: cfg[k] for k in ("recent_days", "baseline_days", "min_recent_docs", "top_k")})
+        mlflow.log_params({"weights": "z=.45,velocity=.35,accel=.10,anomaly=.10", "iforest_contamination": 0.05})
+        mlflow.log_metrics({
+            "series_scored": len(scores),
+            "leaderboard_size": len(board),
+            "anomaly_rate": float(scores["anomaly"].mean()) if len(scores) else 0.0,
+            "top_score": float(board["trend_score"].max()) if len(board) else 0.0,
+            "n_topics": int(board["cluster_id"].nunique()) if len(board) else 0,
+            "multi_source_terms": int((board["n_sources_agree"] >= 2).sum()) if len(board) else 0,
+        })
+        if not board.empty:
+            mlflow.log_table(board.astype({"sources": str}).drop(columns=["as_of"]), "leaderboard.json")

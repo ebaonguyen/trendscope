@@ -7,14 +7,21 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(os.environ.get("TRENDSCOPE_ROOT", Path(__file__).resolve().parents[1]))
+REPO_DIR = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config" / "sources.yaml"
 DATA_DIR = ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"
 MARTS_DIR = DATA_DIR / "marts"
+WAREHOUSE = Path(os.environ.get("TRENDSCOPE_WAREHOUSE", DATA_DIR / "warehouse.duckdb"))
+DBT_DIR = REPO_DIR / "dbt"
 
-# Reddit and Wikimedia both ask API clients to send a descriptive User-Agent.
+# dbt runs as a subprocess and reads these to find the data and this package.
+os.environ.setdefault("TRENDSCOPE_DATA", str(DATA_DIR.resolve()))
+os.environ.setdefault("TRENDSCOPE_REPO", str(REPO_DIR))
+
+# Reddit, Wikimedia and Bluesky all ask API clients for a descriptive User-Agent.
 USER_AGENT = os.environ.get(
-    "TRENDSCOPE_USER_AGENT", "trendscope/0.1 (open-source trend detection pipeline)"
+    "TRENDSCOPE_USER_AGENT", "trendscope/0.2 (open-source trend detection pipeline)"
 )
 
 

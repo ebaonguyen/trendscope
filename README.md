@@ -1,63 +1,172 @@
 # TrendScope
 
-**Detects emerging trends in consumer products, memes, and food — think Labubu, squishies, magnetic keyboard switches, Dubai chocolate — before they peak.**
-Runs daily on free infrastructure only: GitHub Actions for scheduling, Parquet + DuckDB for storage, Streamlit Community Cloud for the dashboard.
+**Spots emerging trends in consumer products, memes, and food (think Labubu, squishies, magnetic keyboard switches, Dubai chocolate) before they peak.**
+
+An end-to-end data engineering + ML project built only on free tools that are standard in industry:
+
+| Layer | Tool |
+|---|---|
+| Orchestration | **Dagster** (software-defined assets, schedules, asset checks) |
+| Transformation | **dbt-core** on **DuckDB** (staging → intermediate → marts, with data tests) |
+| Storage | **Parquet** landing zone + DuckDB warehouse (optional: MotherDuck free tier) |
+| ML | **scikit-learn** (Isolation Forest, TF-IDF + agglomerative clustering), tracked in **MLflow** |
+| Dashboards | **Streamlit** (public, auto-updating) + **Apache Superset** (BI, local via Docker) |
+| Scheduling / CI | **GitHub Actions** (daily cron, ruff, pytest, end-to-end test) |
+| Packaging | **Docker** / Docker Compose |
 
 ```
-            ┌──────────────── GitHub Actions cron (daily) ────────────────┐
-            │                    Prefect flow: trendscope-daily            │
- Reddit ────┤  ingest (retries,         Parquet               detect      │     Streamlit
- Hacker News┤  one task per source) ──► data/raw/<src>/  ──►  terms → scores ──► data/marts/ ──► dashboard
- Wikipedia ─┤                           <date>.parquet       → leaderboard │     (Community Cloud)
- G. Trends ─┤                           (queried w/ DuckDB)  → topics      │
-            └─────────────────── commits data/ back to the repo ───────────┘
+ Reddit ─┐                                  dbt (DuckDB)                                    ML (Dagster assets)
+ Bluesky ┤   Dagster ingest assets   ┌──────────────────────────────────────────────┐   ┌───────────────────────────┐
+ HN ─────┤ ──► data/raw/<src>/*.parquet ─► stg_posts ─► int_post_terms (py) ─► int_term_daily ┐   │ trend_scores              │
+ Wiki ───┤                           │  stg_wiki_pageviews ───────────────────────────┼─► fct_term_signals ─► leaderboard (+MLflow) │──► Streamlit
+ GTrends ┘                           │  stg_gtrends ──────────────────────────────────┘   │ wiki_breakouts            │──► Superset
+                                     └──────────────── dbt tests = Dagster asset checks ┘   └───────────────────────────┘
 ```
+
+---
+
+## Quick start (VS Code terminal)
+
+Open the repo in VS Code, then open a terminal with **Ctrl+`** (backtick). Run these from the repo root.
+
+### 1. Clone and set up
+
+macOS / Linux:
+```bash
+git clone https://github.com/ebaonguyen/trendscope.git
+cd trendscope
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cd dbt && dbt parse && cd ..
+```
+
+Windows (PowerShell):
+```powershell
+git clone https://github.com/ebaonguyen/trendscope.git
+cd trendscope
+py -m venv .venv
+.venv\Scripts\Activate.ps1          # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -r requirements.txt
+cd dbt; dbt parse; cd ..
+```
+
+Then in VS Code: **Ctrl+Shift+P → "Python: Select Interpreter" → `.venv`**, so new terminals activate it automatically.
+
+### 2. Add API keys (optional)
+
+```bash
+cp .env.example .env        # Windows: copy .env.example .env
+```
+Fill in whatever you have. Hacker News, Wikipedia and Google Trends need no keys. To load `.env` into your shell:
+```bash
+set -a; source .env; set +a                                   # macOS / Linux
+Get-Content .env | % { if ($_ -match '^(\w+)=(.+)$') { Set-Item "env:$($matches[1])" $matches[2] } }   # PowerShell
+```
+
+### 3. Run it
+
+| What | Command | Opens |
+|---|---|---|
+| Dagster UI (lineage graph, run assets, schedules) | `dagster dev -m trendscope.definitions` | http://localhost:3000 |
+| Run the whole pipeline from the terminal | `dagster asset materialize -m trendscope.definitions --select '*'` | |
+| Only ingest | `dagster asset materialize -m trendscope.definitions --select 'group:ingest'` | |
+| Only dbt models + tests | `cd dbt && dbt build` | |
+| Only the ML step (no API calls) | `dagster asset materialize -m trendscope.definitions --select 'group:ml'` | |
+| One source | `dagster asset materialize -m trendscope.definitions --select 'raw/hn_posts'` | |
+| dbt docs + lineage | `cd dbt && dbt docs generate && dbt docs serve --port 8080` | http://localhost:8080 |
+| MLflow experiment tracking | `mlflow ui --backend-store-uri sqlite:///data/mlflow.db --port 5000` | http://localhost:5000 |
+| Streamlit dashboard | `streamlit run app/streamlit_app.py` | http://localhost:8501 |
+| Tests | `pytest -q` | |
+| Lint | `ruff check .` (auto-fix: `ruff check . --fix`) | |
+
+> **Windows quoting:** in PowerShell use double quotes for selections, e.g. `--select "group:ml"`. `--select "*"` works in both.
+
+Shortcuts:
+- **Makefile** (macOS/Linux, or Windows with Git Bash/WSL): `make setup`, `make dev`, `make run`, `make ml`, `make transform`, `make test`, `make lint`, `make mlflow`, `make dashboard`, `make dbt-docs`, `make demo`, `make up`.
+- **VS Code tasks**: **Ctrl+Shift+P → "Tasks: Run Task"** lists the same commands (from `.vscode/tasks.json`).
+
+### 4. Try it offline with synthetic data
+
+Plants four fake trends so you can see the full pipeline without hitting any API. It writes to a scratch folder, never to `data/`.
+
+macOS / Linux:
+```bash
+export TRENDSCOPE_ROOT=/tmp/trendscope-demo TRENDSCOPE_DATA=/tmp/trendscope-demo/data
+python scripts/seed_demo.py
+(cd dbt && dbt parse --quiet)                # dbt bakes the data path into its manifest
+dagster asset materialize -m trendscope.definitions --select 'key:stg_* or key:int_* or key:fct_* or group:ml'
+streamlit run app/streamlit_app.py
+unset TRENDSCOPE_ROOT TRENDSCOPE_DATA && (cd dbt && dbt parse --quiet)   # back to real data
+```
+
+Windows (PowerShell):
+```powershell
+$env:TRENDSCOPE_ROOT="$env:TEMP\trendscope-demo"; $env:TRENDSCOPE_DATA="$env:TEMP\trendscope-demo\data"
+python scripts/seed_demo.py
+cd dbt; dbt parse --quiet; cd ..             # dbt bakes the data path into its manifest
+dagster asset materialize -m trendscope.definitions --select "key:stg_* or key:int_* or key:fct_* or group:ml"
+streamlit run app/streamlit_app.py
+Remove-Item env:TRENDSCOPE_ROOT, env:TRENDSCOPE_DATA; cd dbt; dbt parse --quiet; cd ..   # back to real data
+```
+
+### 5. Everything in Docker (Dagster + Streamlit + Superset)
+
+Needs Docker Desktop.
+```bash
+docker compose up --build -d      # start
+docker compose logs -f dagster    # follow logs
+docker compose down               # stop
+```
+- Dagster: http://localhost:3000 (the daily schedule runs while it's up)
+- Streamlit: http://localhost:8501
+- Superset: http://localhost:8088, log in with `admin` / `admin`. A **TrendScope warehouse** connection is created for you; build charts on `fct_term_signals`, `int_term_daily` or `stg_posts` in **SQL Lab** or **Charts**. DuckDB allows one writer at a time, so Superset queries can fail for a few seconds while a pipeline run is writing.
+
+---
 
 ## How it works
 
 | Stage | What happens | Code |
 |---|---|---|
-| **Ingest** | Reddit post titles from ~25 subreddits across 5 categories, Hacker News stories (Algolia API), Wikipedia daily pageviews for a watchlist plus the daily top 1000 articles, Google Trends interest via `pytrends`. Each source is its own Prefect task with retries, so one flaky API doesn't sink the run. | `trendscope/ingest/` |
-| **Store** | One small Parquet file per source per day under `data/raw/`. DuckDB queries the folders with globs, so there's no database server. First run backfills ~45 days of HN and 90 days of Wikipedia. | `trendscope/storage.py` |
-| **Featurize** | Titles → unigrams + bigrams (stopwords removed) → daily share of posts mentioning each term, normalized by volume so busy days don't look like trends. | `trendscope/detect/terms.py` |
-| **Detect** | For each term and source, compare the last 3 days with the 28 before: **velocity** (log2 growth), **z-score** against the term's own noise, **acceleration**, **novelty**. An **Isolation Forest** flags outliers. These blend into an `emergence_score`, boosted when several sources agree. | `trendscope/detect/scoring.py` |
-| **Confirm** | The top discovered terms are checked on Google Trends; a jump there marks them `gt_confirmed`. | `trendscope/pipeline.py` |
-| **Cluster** | Related terms ("labubu", "pop mart", "blind box") are grouped into topics: TF-IDF of the posts that mention each term → agglomerative clustering on cosine distance. | `trendscope/detect/clustering.py` |
-| **Serve** | Leaderboard, rank change vs yesterday, per-term charts indexed to each source's baseline, example posts, Wikipedia breakouts. | `app/streamlit_app.py` |
+| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky (search queries per category), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN and 90 days of Wikipedia. | `trendscope/ingest/`, `trendscope/definitions.py` |
+| **Land** | One small Parquet file per source per day under `data/raw/`, committed to git. | `trendscope/storage.py` |
+| **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams (a dbt **Python model**), computes each term's daily mentions per 1,000 posts, and unions everything into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
+| **Score** | For each term and source: last 3 days vs the 28 before. **velocity** (log2 growth), **z-score** against the term's own noise, **acceleration**, **novelty**, plus an **Isolation Forest** outlier flag. These blend into an `emergence_score`, boosted when several sources agree. | `trendscope/ml/scoring.py` |
+| **Confirm** | Top discovered terms are checked on Google Trends (`gt_confirmed`). | `trendscope/ml/score.py` |
+| **Cluster** | Related terms (e.g. "labubu", "pop mart", "blind box") are grouped into topics: TF-IDF of the posts that mention each term → agglomerative clustering on cosine distance. | `trendscope/ml/clustering.py` |
+| **Track** | Each run logs parameters, metrics (series scored, anomaly rate, top score, topics) and the leaderboard to MLflow (`data/mlflow.db`). | `trendscope/ml/score.py` |
+| **Serve** | Marts exported to `data/marts/*.parquet` for Streamlit; Superset queries the DuckDB warehouse directly. | `app/streamlit_app.py`, `docker-compose.yml` |
 
-Edit **`config/sources.yaml`** to change categories, subreddits, Wikipedia articles, Google Trends seeds, or the detection windows.
-
-## Run it locally
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python -m trendscope.flows                 # full run: ingest + detect
-python -m trendscope.flows --detect-only   # re-score existing data, no API calls
-streamlit run app/streamlit_app.py
-pytest -q
-```
-
-Try it offline with **synthetic** data (written to a scratch folder, never to `data/`):
-
-```bash
-TRENDSCOPE_ROOT=/tmp/demo python scripts/seed_demo.py
-TRENDSCOPE_ROOT=/tmp/demo python -m trendscope.flows --detect-only
-TRENDSCOPE_ROOT=/tmp/demo streamlit run app/streamlit_app.py
-```
+Change categories, subreddits, Bluesky queries, Wikipedia articles, Google Trends seeds or detection windows in **`config/sources.yaml`**.
 
 ## Deploy (all free)
 
-1. **Schedule:** `.github/workflows/daily.yml` runs every day at 13:17 UTC and commits new data. Trigger it any time from the Actions tab with *Run workflow*. Public repos get unlimited Actions minutes; private ones get 2,000/month, and a run takes a few minutes.
-2. **Reddit credentials (recommended):** Reddit often blocks anonymous requests from cloud IPs. Create a "script" app at <https://www.reddit.com/prefs/apps> and add `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET` under *Settings → Secrets and variables → Actions*. Without them the pipeline still runs on the other sources.
-3. **Dashboard:** on <https://share.streamlit.io>, deploy this repo with main file `app/streamlit_app.py`. It re-reads the committed marts every hour.
+1. **Daily updates:** `.github/workflows/daily.yml` runs `dagster asset materialize` at 13:17 UTC every day and commits the new data. Run it any time from **Actions → daily-trend-run → Run workflow**.
+2. **Secrets:** add them under **Settings → Secrets and variables → Actions**:
+   - `BSKY_HANDLE`, `BSKY_APP_PASSWORD`: a free Bluesky account and an app password (Settings → Privacy and security → App passwords). Recommended; this is the main discovery source besides HN.
+   - `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`: Reddit now requires approval for API access under its Responsible Builder Policy, and blocks anonymous requests from GitHub's servers. Add these only if you get approved.
+3. **Public dashboard:** at https://share.streamlit.io, deploy this repo with main file `app/streamlit_app.py`. It uses `app/requirements.txt` and re-reads the committed marts hourly.
+
+## Project layout
+
+```
+config/sources.yaml          what to watch + detection settings
+trendscope/definitions.py    Dagster assets, asset checks, job, schedule
+trendscope/ingest/           one module per source
+trendscope/features.py       tokenizer shared by dbt and ML
+trendscope/ml/               scoring, clustering, MLflow logging
+dbt/                         dbt project (models, tests, profiles.yml)
+app/streamlit_app.py         dashboard
+docker/, docker-compose.yml  Dagster + Streamlit + Superset containers
+data/raw, data/marts         committed data (warehouse.duckdb is rebuilt, not committed)
+```
 
 ## Notes and limits
 
-* Reddit listings only reach back ~1,000 posts, so Reddit history builds up day by day; scores sharpen after the first week or two. Hacker News and Wikipedia backfill on the first run.
-* Google Trends via `pytrends` is unofficial and rate-limited; failures are logged and skipped.
+* Reddit and Bluesky listings only reach back a short way, so text-based history builds up day by day; scores sharpen after the first week or two. HN and Wikipedia backfill on day one.
+* Google Trends via `pytrends` is unofficial and often rate-limited from cloud IPs; failures are logged and skipped.
 * Scores are relative signals for ranking, not forecasts.
 
 ## Ideas to extend
 
-YouTube Data API (free 10k units/day) for video titles · sentence-embedding clustering (`sentence-transformers`) · forecasting peak timing with Prophet · MotherDuck free tier for a hosted DuckDB · alerting to Discord via webhook when a new term enters the top 10.
+YouTube Data API (free 10k units/day) as another source · sentence-embedding clustering · forecasting peak timing · Dagster partitions per day for backfills · Discord webhook alert when a new term enters the top 10.
