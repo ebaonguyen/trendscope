@@ -1,0 +1,73 @@
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+from trendscope.ml import visuals
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import glance  # noqa: E402
+
+NOW = datetime(2026, 12, 15, tzinfo=UTC)
+
+
+def test_pick_wiki_page_rejects_ambiguous_hits():
+    disamb = {"title": "Astra", "index": 1, "pageprops": {"disambiguation": ""}}
+    qualified = {"title": "Astra (rocket)", "index": 2}
+    assert visuals.pick_wiki_page("astra", [disamb, qualified]) is None
+    # A more general article is fine ("Pop Mart" for "crybaby pop mart"), a different one is not.
+    assert visuals.pick_wiki_page("crybaby pop mart", [{"title": "Pop Mart", "index": 1}])["title"] == "Pop Mart"
+    assert visuals.pick_wiki_page("drop plushie", [{"title": "Plush toy", "index": 1}]) is None
+
+
+def test_youtube_video_id():
+    assert visuals.youtube_video_id("https://www.youtube.com/shorts/-TakdYTIvtc") == "-TakdYTIvtc"
+    assert visuals.youtube_video_id("https://bsky.app/profile/x") is None
+
+
+def test_build_visuals_priorities_and_cache():
+    items = pd.DataFrame({"term": ["Rust", "rust", "matcha", "italian brainrot", "astra", "Counter-Strike 2"],
+                          "game": [False, False, False, False, False, True]})
+    posts = pd.DataFrame({"term": ["italian brainrot"], "source": ["youtube"], "score": [10],
+                          "url": ["https://www.youtube.com/shorts/abcdefghijk"]})
+    previous = pd.DataFrame([{"key": "matcha", "wiki_title": "Matcha", "wiki_description": "Powdered green tea",
+                              "wiki_image": "https://upload.wikimedia.org/matcha.jpg",
+                              "wiki_url": "https://en.wikipedia.org/wiki/Matcha",
+                              "wiki_checked_at": NOW - timedelta(days=2)}])
+    calls = []
+
+    def lookup(term):
+        calls.append(term)
+        return None
+
+    out = visuals.build_visuals(items, posts=posts, steam_ids={"rust": 252490, "counter-strike 2": 730},
+                                previous=previous, lookup=lookup, now=NOW).set_index("key")
+    assert len(out) == 5                                          # "Rust" and "rust" are one term
+    assert pd.isna(out.loc["rust", "image_url"])                  # not a game: no Steam art
+    assert "730/header.jpg" in out.loc["counter-strike 2", "image_url"]
+    assert out.loc["matcha", "image_source"] == "wikipedia"       # reused from cache
+    assert out.loc["matcha", "description"] == "Powdered green tea"
+    assert out.loc["italian brainrot", "image_url"].endswith("/abcdefghijk/hqdefault.jpg")
+    assert "matcha" not in calls and "astra" in calls and "Counter-Strike 2" not in calls
+
+
+def test_build_visuals_survives_lookup_errors_and_budget():
+    def boom(term):
+        raise ConnectionError("offline")
+
+    items = pd.DataFrame({"term": ["a", "b"], "game": False})
+    out = visuals.build_visuals(items, lookup=boom, now=NOW, max_lookups=1)
+    assert out["image_url"].isna().all()
+    assert out["wiki_checked_at"].notna().sum() == 1              # "b" waits for the next run
+
+
+def test_glance_cards_escape_and_fall_back():
+    board = pd.DataFrame({"term": ["<b>x</b>", "matcha"], "category": ["food_desserts", "food_desserts"],
+                          "trend_score": [50.0, 20.0], "velocity": [1.0, 0.5], "is_new": [False, True],
+                          "sources": [["bluesky"], ["wikipedia"]]})
+    html = glance.spotlight_html(board, pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), {}, {})
+    assert "&lt;b&gt;x&lt;/b&gt;" in html and "<b>x</b>" not in html
+    assert "🍫" in html                                           # placeholder tile, no image
+    assert "+100%" in html and "NEW" in html
+    assert glance.growth_label(5.0) == ("▲ 32×", False)

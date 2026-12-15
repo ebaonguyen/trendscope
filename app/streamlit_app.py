@@ -14,6 +14,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glance  # noqa: E402  (app/glance.py: the picture cards)
+
 from trendscope.config import MARTS_DIR  # noqa: E402
 
 st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
@@ -42,7 +44,7 @@ board, ts, posts = load("leaderboard"), load("timeseries"), load("sample_posts")
 wiki, history = load("wiki_breakouts"), load("leaderboard_history")
 shorts, games = load("youtube_top_shorts"), load("games_movers")
 status, counts, games_today = load("source_status"), load("source_counts"), load("games_now")
-wiki_scores = load("trend_scores")
+wiki_scores, visuals = load("trend_scores"), load("term_visuals")
 
 st.title("TrendScope")
 if board.empty:
@@ -89,6 +91,25 @@ if _waiting:
         + (f", see the {_tab_for[x]} tab" if x in _tab_for else "") for x in _waiting))
 if new_only:
     view = view[view["is_new"]]
+
+# ---------- At a glance: #1 per category with pictures, then what's hot right now ----------
+st.subheader("At a glance")
+st.caption("The #1 rising trend in each category: growth vs the previous 4 weeks, where it was spotted, "
+           "its recent trend line, and the next risers in that category.")
+_spot = glance.spotlight_html(view, visuals, ts, posts, SOURCE_LABELS, SOURCE_COLORS)
+if _spot:
+    st.html(_spot)
+else:
+    st.info("No rising trends match these filters.")
+_games_title, _games_html = glance.games_strip(games, games_today, visuals, SOURCE_LABELS)
+_strips = [("▶️ Fastest-growing YouTube Shorts", glance.shorts_strip(
+               shorts[~shorts["category"].isin(set(cats) - set(picked))] if not shorts.empty else shorts)),
+           (f"🎮 {_games_title}", _games_html if "games" in picked else "")]
+_strips = [(t, h) for t, h in _strips if h]
+if _strips:
+    for _tab, (_t, _h) in zip(st.tabs([t for t, _ in _strips]), _strips, strict=True):
+        with _tab:
+            _tab.html(_h)
 if group_topics:
     view = (view.sort_values("trend_score", ascending=False)
             .groupby("topic", as_index=False)
