@@ -63,3 +63,20 @@ detection:
   min_recent_docs: 12   # distinct accounts/posts in the last 3 days; less is noise
   top_k: 50             # how many emerging terms to keep per run
   confirm_with_google_trends: 10   # top discovered terms to double-check on Google Trends
+
+  # Per-source tweaks. Google Trends daily values are coarse (0-100, re-scaled per request),
+  # so it uses a week as "now" and ignores terms whose interest is too low to be reliable.
+  source_overrides:
+    google_trends: {recent_days: 7, min_level: 20}
+    wikipedia: {min_level: 100}         # pageviews/day
+
+  # What it takes to make the leaderboard (no padding with weak signals).
+  # A series qualifies if it's clearly outside its normal noise (z >= 1.5) with 25%+ growth,
+  # or it grew 50%+ with a moderate z (>= 0.75), which catches strong moves in noisy data.
+  leaderboard:
+    min_zscore: 1.5
+    min_velocity: 0.32     # log2 scale: 0.32 ~ +25%
+    strong_velocity: 0.58  # ~ +50%
+    strong_min_zscore: 0.75
+    min_score: 10
+    max_per_category: 12

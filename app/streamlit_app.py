@@ -154,7 +154,7 @@ with right:
         st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
 tab_details, tab_yt, tab_games, tab_wiki, tab_sources = st.tabs(
-    ["Details", "YouTube Shorts", "Games", "Wikipedia", "Data sources"])
+    ["Details", "YouTube Shorts", "Games", "Watchlist", "Data sources"])
 
 with tab_details:
     cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
@@ -207,17 +207,23 @@ with tab_games:
             "store_charts": "Steam store charts"})
 
 with tab_wiki:
-    wv = wiki_scores[wiki_scores["source"] == "wikipedia"] if not wiki_scores.empty else wiki_scores
-    if not wv.empty:
-        st.markdown("**Watchlist articles** (daily pageviews, last 3 days vs the 28 before)")
-        st.dataframe(wv.assign(growth=2 ** wv["velocity"] - 1)
-                     [["term", "category", "recent_mean", "baseline_mean", "growth", "emergence_score"]]
-                     .sort_values("emergence_score", ascending=False),
+    st.caption("Every seed term from config/sources.yaml, rising or not. Only clear risers make the leaderboard.")
+    wl = wiki_scores[wiki_scores["source"].isin(["google_trends", "wikipedia"])] if not wiki_scores.empty else wiki_scores
+    for src, title, unit in [("google_trends", "Google Trends (US search interest, 0-100)", "interest"),
+                             ("wikipedia", "Wikipedia articles (daily pageviews)", "views/day")]:
+        part = wl[wl["source"] == src] if not wl.empty else wl
+        if part.empty:
+            continue
+        st.markdown(f"**{title}**")
+        st.dataframe(part.assign(growth=2 ** part["velocity"] - 1, rising=part["term"].isin(board["term"]))
+                     [["term", "category", "recent_mean", "baseline_mean", "growth", "zscore", "rising"]]
+                     .sort_values("growth", ascending=False),
                      width="stretch", hide_index=True, column_config={
-                         "term": "article",
-                         "recent_mean": st.column_config.NumberColumn("views/day now", format="%d"),
-                         "baseline_mean": st.column_config.NumberColumn("views/day before", format="%d"),
-                         "growth": st.column_config.NumberColumn("growth", format="percent")})
+                         "recent_mean": st.column_config.NumberColumn(f"{unit} now", format="%d"),
+                         "baseline_mean": st.column_config.NumberColumn(f"{unit} before", format="%d"),
+                         "growth": st.column_config.NumberColumn("growth", format="percent"),
+                         "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
+                         "rising": st.column_config.CheckboxColumn("on leaderboard")})
     if not wiki.empty:
         st.markdown("**Breakouts across all of Wikipedia** (articles that jumped into the daily top 1000)")
         st.dataframe(wiki[["term", "recent_mean", "baseline_mean", "velocity", "zscore", "emergence_score"]]

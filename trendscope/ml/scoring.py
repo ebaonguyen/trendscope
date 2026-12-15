@@ -112,15 +112,23 @@ def _emergence(df: pd.DataFrame) -> pd.Series:
     return (100 * base * (0.5 + 0.5 * support) * np.where(df["is_new"], 1.15, 1.0)).round(2)
 
 
-def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 1.0, per_source: int = 5) -> pd.DataFrame:
+def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, per_source: int = 5,
+                min_zscore: float = 1.5, min_velocity: float = 0.32, strong_velocity: float = 0.58,
+                strong_min_zscore: float = 0.75, max_per_category: int = 12) -> pd.DataFrame:
     """Collapse per-source scores into one row per term, rewarding cross-source agreement.
 
-    Noisy, high-volume sources (social posts) naturally out-score steadier ones (pageviews),
-    so the board also keeps each source's top `per_source` clearly-rising terms.
+    Only clearly rising series qualify (z-score, growth and score thresholds), so the board is
+    never padded with weak signals. Noisy, high-volume sources (social posts) naturally out-score
+    steadier ones (pageviews), so each source's top `per_source` qualifying terms are kept, and
+    no category gets more than `max_per_category` terms.
     """
     if scores.empty:
         return scores
-    s = scores[scores["emergence_score"] >= min_score]
+    clear = (scores["zscore"] >= min_zscore) & (scores["velocity"] >= min_velocity)
+    strong = (scores["zscore"] >= strong_min_zscore) & (scores["velocity"] >= strong_velocity)
+    s = scores[(scores["emergence_score"] >= min_score) & (clear | strong)]
+    if s.empty:
+        return s
     agg = (s.sort_values("emergence_score", ascending=False)
            .groupby("term")
            .agg(category=("category", "first"),
@@ -136,9 +144,9 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 1.0, p
     agg["n_sources_agree"] = agg["term"].map(strong).fillna(0).astype(int)
     agg["trend_score"] = (agg["best_score"] * (1 + 0.25 * (agg["n_sources_agree"] - 1).clip(lower=0))).round(2)
     agg = _drop_subsumed(agg.sort_values("trend_score", ascending=False))
-    rising = s[(s["velocity"] > 0) & (s["zscore"] > 1)]
+    agg = agg.groupby("category", group_keys=False).head(max_per_category)
     keep = set(agg["term"].head(top_k))
-    for _, g in rising.sort_values("emergence_score", ascending=False).groupby("source"):
+    for _, g in s.sort_values("emergence_score", ascending=False).groupby("source"):
         keep |= set(g["term"].head(per_source)) & set(agg["term"])
     return agg[agg["term"].isin(keep)].reset_index(drop=True)
 

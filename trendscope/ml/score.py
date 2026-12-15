@@ -48,12 +48,20 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
     as_of = as_of or default_as_of()
     sig, status = quality.clean_signals(load_signals(), as_of, cfg["recent_days"])
     storage.write_mart("source_status", status)
+    overrides = cfg.get("source_overrides", {})
     text = sig[sig["docs"].notna()]
     ts = sig[sig["docs"].isna()].drop(columns="docs")
-    scores = pd.concat([
-        scoring.score_series(text, as_of, cfg["recent_days"], cfg["baseline_days"], cfg["min_recent_docs"]),
-        scoring.score_series(ts, as_of, cfg["recent_days"], cfg["baseline_days"]),
-    ], ignore_index=True)
+    parts = [scoring.score_series(text, as_of, cfg["recent_days"], cfg["baseline_days"], cfg["min_recent_docs"])]
+    special = [s for s in overrides if "recent_days" in overrides[s]]
+    for src in special:  # sources with their own "now" window
+        parts.append(scoring.score_series(ts[ts["source"] == src], as_of, overrides[src]["recent_days"],
+                                          cfg["baseline_days"]))
+    parts.append(scoring.score_series(ts[~ts["source"].isin(special)], as_of, cfg["recent_days"], cfg["baseline_days"]))
+    scores = pd.concat([p for p in parts if not p.empty], ignore_index=True) if any(len(p) for p in parts) \
+        else pd.DataFrame()
+    for src, o in overrides.items():  # too little interest to trust the movement
+        if "min_level" in o and len(scores):
+            scores = scores[~((scores["source"] == src) & (scores["recent_mean"] < o["min_level"]))]
     storage.write_mart("trend_scores", scores)
     game_sources = {"steam_players", "steam_charts", "twitch_viewers"}
     games = scores[scores["source"].isin(game_sources) & (scores["velocity"] > 0)] if len(scores) else scores
@@ -66,7 +74,7 @@ def build_leaderboard(scores: pd.DataFrame, confirm: bool = True) -> pd.DataFram
     if scores.empty:
         return pd.DataFrame()
     as_of = scores["as_of"].iloc[0]
-    board = scoring.leaderboard(scores, top_k=cfg["top_k"])
+    board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
     board["gt_confirmed"] = pd.NA
     if confirm and cfg.get("confirm_with_google_trends") and not board.empty:
         board = _confirm_with_google_trends(board, as_of, cfg)

@@ -6,7 +6,7 @@ Applied to all categories and sources (Reddit, Bluesky, YouTube, HN, Wikipedia, 
 2. Blocklist      config/blocklist.txt: calendar words, everyday chatter, places, leagues
 3. Search terms   Bluesky/YouTube posts are found by searching these words, so they can't
                   be trends for those sources
-4. Common words   single everyday English words (wordfreq Zipf >= 4.5: "perfect", "week",
+4. Common words   single everyday English words (wordfreq Zipf >= 4.0: "menu", "vintage", "week",
                   "play", "cake") are dropped from text sources; phrases like
                   "dubai chocolate" and rare words like "matcha" or "labubu" stay
 5. Specificity    in multi-category text sources a term must be >= 2x more common in its
@@ -26,7 +26,7 @@ from ..config import ROOT, categories
 QUERY_SOURCES = {"bluesky", "youtube", "youtube_views"}
 MIN_HISTORY_DAYS = 10
 MIN_LIFT = 2.0
-COMMON_ZIPF = 4.5  # Zipf 4.5 ~ 30 uses per million words; "matcha" is 2.7, "week" is 5.6
+COMMON_ZIPF = 4.0  # Zipf 4 = 10 uses per million words; "matcha" is 2.7, "menu" 4.3, "week" 5.6
 
 
 @lru_cache
