@@ -7,6 +7,7 @@
   anilist           none                trending anime                             AniList trending score
   openlibrary       none                books trending today                       rank
   google_trending   none                Google "Trending now" searches (RSS)       approx. searches
+                                        + Trending now by category (page data)     approx. searches
   tmdb              TMDB_API_KEY        trending movies + TV today                 TMDB popularity
   trakt             TRAKT_CLIENT_ID     trending movies + shows                    people watching now
   lastfm            LASTFM_API_KEY      top tracks (country) + top artists         rank
@@ -16,8 +17,10 @@ None of these can look back in time, so each source warms up for 10 daily runs.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
+import re
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 
@@ -81,6 +84,32 @@ def google_trending(c: dict) -> list[dict]:
     return rows
 
 
+def google_trending_categories(c: dict) -> list[dict]:
+    """Trending now (past 24h) for the category ids in config charts.google_categories.
+
+    The RSS feed ignores `category`, so this reads the list the /trending page ships inline
+    (AF_initDataCallback ds:0): each trend is [title, _, geo, start, end, _, volume, _, pct, related, cat_ids, ...].
+    """
+    cats = {int(k): v for k, v in (c.get("google_categories") or {}).items()}
+    if not cats:
+        return []
+    resp = fetch("https://trends.google.com/trending", params={"geo": c["country"].upper(), "hours": 24, "hl": "en-US"})
+    if resp is None:
+        return []
+    m = re.search(r"key: 'ds:0'.*?data:(\[.*?\]), sideChannel:", resp.text, re.S)
+    if not m:  # raise so ingest logs it as a failure instead of a quiet 0 rows
+        raise ValueError("Trending now page layout changed (no ds:0 data)")
+    trends = sorted(json.loads(m.group(1))[1], key=lambda t: -(t[6] or 0))
+    rows, ranks = [], {}
+    for t in trends:
+        for cat in dict.fromkeys(cats[i] for i in (t[10] or []) if i in cats):
+            if (rank := ranks.get(cat, 0) + 1) <= c["size"]:
+                ranks[cat] = rank
+                rows.append(_row("google_trending", "searches_by_category", rank, t[0], None,
+                                 float(t[6]) if t[6] else None, category=cat))
+    return rows
+
+
 def tmdb(c: dict) -> list[dict]:
     key = os.environ["TMDB_API_KEY"]
     rows = []
@@ -118,7 +147,7 @@ def lastfm(c: dict) -> list[dict]:
             + [_row("lastfm", "artists", i, a["name"], None, None, a.get("url")) for i, a in enumerate(artists, start=1)])
 
 
-COLLECTORS = [apple, anilist, openlibrary, google_trending, tmdb, trakt, lastfm]
+COLLECTORS = [apple, anilist, openlibrary, google_trending, google_trending_categories, tmdb, trakt, lastfm]
 
 
 def ingest() -> pd.DataFrame:

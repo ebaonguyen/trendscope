@@ -192,7 +192,7 @@ Works out of the box. Each run records concurrent players for Steam's 100 most-p
 Each run makes 51 calls (top 50 games + their live streams); the limit is 800 per minute.
 
 ### Media, app and search charts (keyless + `TMDB_API_KEY`, `TRAKT_CLIENT_ID`, `LASTFM_API_KEY`)
-Apple Music/Podcasts/App Store charts, AniList trending anime, Open Library trending books and Google "Trending now" searches work with no key. Three optional free keys add more:
+Apple Music/Podcasts/App Store charts, AniList trending anime, Open Library trending books and Google "Trending now" searches (overall, plus per-category lists for entertainment, games, hobbies, food and beauty, mapped in `charts.google_categories`) work with no key. Three optional free keys add more:
 
 **TMDB** (trending movies and TV, free for non-commercial use with attribution, which the dashboard shows)
 1. Create an account at https://www.themoviedb.org/signup.
