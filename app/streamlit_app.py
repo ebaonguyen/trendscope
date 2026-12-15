@@ -14,6 +14,10 @@ import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Streamlit only reloads changed modules inside app/, so after a deploy the server
+# can keep an old trendscope package in memory (ImportError on new names). Drop it.
+for _name in [m for m in sys.modules if m in ("trendscope", "glance") or m.startswith("trendscope.")]:
+    del sys.modules[_name]
 import glance  # noqa: E402  (app/glance.py: the picture cards)
 
 from trendscope.config import CHART_SOURCES, MARTS_DIR  # noqa: E402
