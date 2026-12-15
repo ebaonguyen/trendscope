@@ -1,6 +1,7 @@
 """Every name the dashboard imports from the trendscope package must exist."""
 import ast
 import importlib
+import importlib.util
 from pathlib import Path
 
 import pytest
@@ -21,4 +22,5 @@ def test_app_imports_something():
 
 @pytest.mark.parametrize("module,name", IMPORTS)
 def test_app_import_exists(module, name):
-    assert hasattr(importlib.import_module(module), name)
+    mod = importlib.import_module(module)
+    assert hasattr(mod, name) or importlib.util.find_spec(f"{module}.{name}")
