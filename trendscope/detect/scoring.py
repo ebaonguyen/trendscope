@@ -1,0 +1,157 @@
+"""Emergence scoring.
+
+For every (source, category, term) series we compare a short recent window to a
+longer baseline window right before it:
+
+  velocity  = log2((recent_mean + e) / (baseline_mean + e))     how fast it grew
+  zscore    = (recent_mean - baseline_mean) / baseline_std       how unusual that is
+  accel     = slope of the recent window                          still speeding up?
+  novelty   = first seen inside the recent window + a few days    brand-new term
+
+An IsolationForest over those features flags statistical outliers, and the
+final emergence_score blends them, weighted by how much support (docs) the term has.
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import IsolationForest
+
+EPS = 1.0
+
+
+def _dense(df: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
+    """Pivot to a dense day x series grid, filling missing days with 0."""
+    days = pd.date_range(start, end, freq="D").date
+    wide = df.pivot_table(index="date", columns="series", values="value", aggfunc="sum")
+    return wide.reindex(days).fillna(0.0)
+
+
+def score_series(
+    df: pd.DataFrame,
+    as_of: date,
+    recent_days: int = 3,
+    baseline_days: int = 28,
+    min_recent_docs: int = 0,
+) -> pd.DataFrame:
+    """df needs: date, source, category, term, value (+ optional docs). One row per series out."""
+    if df.empty:
+        return pd.DataFrame()
+    df = df.copy()
+    df["date"] = pd.to_datetime(df["date"]).dt.date
+    df["series"] = df["source"] + "|" + df["category"] + "|" + df["term"]
+    recent_start = as_of - timedelta(days=recent_days - 1)
+    base_start = recent_start - timedelta(days=baseline_days)
+    window = df[(df["date"] >= base_start) & (df["date"] <= as_of)]
+    if window.empty:
+        return pd.DataFrame()
+
+    grid = _dense(window, base_start, as_of)
+    recent = grid.loc[[d for d in grid.index if d >= recent_start]]
+    base = grid.loc[[d for d in grid.index if d < recent_start]]
+
+    r_mean, b_mean = recent.mean(), base.mean()
+    # Floor the std so a flat-zero baseline doesn't produce infinite z-scores.
+    b_std = base.std(ddof=0).clip(lower=max(0.5, float(base.stack().median() or 0) * 0.1))
+    x = np.arange(len(recent))
+    accel = pd.Series(np.polyfit(x, recent.values, 1)[0], index=grid.columns) if len(recent) > 1 else 0.0
+
+    first_seen = df[df["value"] > 0].groupby("series")["date"].min()
+    out = pd.DataFrame({
+        "recent_mean": r_mean,
+        "baseline_mean": b_mean,
+        "baseline_std": b_std,
+        "velocity": np.log2((r_mean + EPS) / (b_mean + EPS)),
+        "zscore": (r_mean - b_mean) / b_std,
+        "accel": accel,
+        "first_seen": first_seen.reindex(grid.columns),
+    })
+    if "docs" in df:
+        docs = window[window["date"] >= recent_start].groupby("series")["docs"].sum()
+        out["recent_docs"] = docs.reindex(out.index).fillna(0).astype(int)
+    else:
+        out["recent_docs"] = np.nan
+    out = out.reset_index(names="series")
+    out[["source", "category", "term"]] = out["series"].str.split("|", n=2, expand=True)
+    out["is_new"] = pd.to_datetime(out["first_seen"]).dt.date >= (recent_start - timedelta(days=7))
+    if "docs" in df and min_recent_docs:
+        out = out[out["recent_docs"] >= min_recent_docs]
+    out = out[out["recent_mean"] > 0]
+    if out.empty:
+        return out
+
+    out["anomaly"] = _isolation_flags(out)
+    out["emergence_score"] = _emergence(out)
+    out["as_of"] = as_of
+    return out.drop(columns="series").sort_values("emergence_score", ascending=False)
+
+
+def _isolation_flags(df: pd.DataFrame) -> pd.Series:
+    feats = df[["velocity", "zscore", "accel"]].assign(
+        log_recent=np.log1p(df["recent_mean"]), log_base=np.log1p(df["baseline_mean"])
+    ).replace([np.inf, -np.inf], 0).fillna(0)
+    if len(feats) < 20:
+        return pd.Series(False, index=df.index)
+    iso = IsolationForest(n_estimators=200, contamination=0.05, random_state=42)
+    is_outlier = iso.fit_predict(feats) == -1
+    # Only upward outliers count as emerging; a crash is also an outlier.
+    return pd.Series(is_outlier & (df["velocity"] > 0).values, index=df.index)
+
+
+def _emergence(df: pd.DataFrame) -> pd.Series:
+    z = df["zscore"].clip(0, 10) / 10
+    v = df["velocity"].clip(0, 5) / 5
+    a = (df["accel"] > 0).astype(float)
+    support = np.log1p(df["recent_docs"].fillna(df["recent_mean"]))
+    support = support / support.max() if support.max() > 0 else support
+    base = 0.45 * z + 0.35 * v + 0.10 * a + 0.10 * df["anomaly"].astype(float)
+    return (100 * base * (0.5 + 0.5 * support) * np.where(df["is_new"], 1.15, 1.0)).round(2)
+
+
+def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 1.0) -> pd.DataFrame:
+    """Collapse per-source scores into one row per term, rewarding cross-source agreement."""
+    if scores.empty:
+        return scores
+    s = scores[scores["emergence_score"] >= min_score]
+    agg = (s.sort_values("emergence_score", ascending=False)
+           .groupby("term")
+           .agg(category=("category", "first"),
+                best_score=("emergence_score", "max"),
+                sources=("source", lambda x: sorted(set(x))),
+                velocity=("velocity", "max"),
+                zscore=("zscore", "max"),
+                recent_docs=("recent_docs", "max"),
+                is_new=("is_new", "max"),
+                anomaly=("anomaly", "max"))
+           .reset_index())
+    strong = s[s["zscore"] > 2].groupby("term")["source"].nunique()
+    agg["n_sources_agree"] = agg["term"].map(strong).fillna(0).astype(int)
+    agg["trend_score"] = (agg["best_score"] * (1 + 0.25 * (agg["n_sources_agree"] - 1).clip(lower=0))).round(2)
+    agg = _drop_subsumed(agg.sort_values("trend_score", ascending=False))
+    return agg.head(top_k).reset_index(drop=True)
+
+
+def _drop_subsumed(df: pd.DataFrame, share: float = 0.6) -> pd.DataFrame:
+    """Prefer phrases over their parts: drop 'dubai' when most of its posts say 'dubai chocolate'.
+
+    Also drops the weaker of two near-duplicate phrases with almost the same score.
+    """
+    docs = df.set_index("term")["recent_docs"].fillna(0).to_dict()
+    phrases = [t for t in df["term"] if " " in t]
+    drop = set()
+    for ph in phrases:
+        for word in ph.split():
+            if word in docs and docs[word] > 0 and docs[ph] >= share * docs[word]:
+                drop.add(word)
+    keep, seen = [], []
+    for row in df.itertuples():
+        if row.term in drop:
+            continue
+        words = set(row.term.split())
+        if any((words < s or s < words) and abs(sc - row.trend_score) / max(sc, 1) < 0.05 for s, sc in seen):
+            continue
+        keep.append(row.Index)
+        seen.append((words, row.trend_score))
+    return df.loc[keep]

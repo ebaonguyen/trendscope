@@ -1,0 +1,40 @@
+# What to watch. Each category groups subreddits (for discovery from post titles),
+# Wikipedia articles (daily pageviews), and Google Trends seed terms.
+# Unknown or private subreddits are skipped with a warning, so it's safe to experiment.
+
+categories:
+  collectibles_toys:
+    subreddits: [popmart, Labubu, squishmallow, Squishies, blindbox, funkopop]
+    wikipedia: [Labubu, Pop_Mart, Squishmallows, Sonny_Angel, Funko]
+    google_trends: [labubu, squishmallow, sonny angel, crybaby pop mart]
+
+  tech_gadgets:
+    subreddits: [MechanicalKeyboards, keyboards, BudgetAudiophile, gadgets, headphones]
+    wikipedia: [Mechanical_keyboard, Keyboard_technology, Nothing_(company)]
+    google_trends: [mechanical keyboard, keyboard switches, magnetic switches]
+
+  memes_internet:
+    subreddits: [OutOfTheLoop, memes, dankmemes, TikTokCringe, youngpeopleyoutube]
+    wikipedia: [Brainrot, Italian_brainrot, Skibidi_Toilet]
+    google_trends: [italian brainrot, 6 7 meme]
+
+  food_desserts:
+    subreddits: [Baking, Desserts, snackexchange, TraderJoes, Costco, FoodPorn]
+    wikipedia: [Dubai_chocolate, Crumbl_Cookies, Matcha, Tanghulu, Freeze-dried_candy]
+    google_trends: [dubai chocolate, matcha, freeze dried candy, tanghulu]
+
+  fashion_beauty:
+    subreddits: [Sneakers, SkincareAddiction, BeautyGuruChatter, femalefashionadvice]
+    wikipedia: [Stanley_(brand), Glossier, Rhode_(brand)]
+    google_trends: [stanley cup tumbler, rhode lip case]
+
+# Hacker News is tech-heavy, so it only feeds the tech_gadgets category.
+hackernews:
+  category: tech_gadgets
+
+detection:
+  recent_days: 3        # window we call "now"
+  baseline_days: 28     # window we compare against
+  min_recent_docs: 5    # ignore terms with too little support
+  top_k: 50             # how many emerging terms to keep per run
+  confirm_with_google_trends: 10   # top discovered terms to double-check on Google Trends

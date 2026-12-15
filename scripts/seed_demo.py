@@ -1,0 +1,79 @@
+"""Generate SYNTHETIC data so you can try the pipeline and dashboard offline.
+
+  TRENDSCOPE_ROOT=/tmp/demo python scripts/seed_demo.py
+  TRENDSCOPE_ROOT=/tmp/demo python -m trendscope.flows --detect-only
+  TRENDSCOPE_ROOT=/tmp/demo streamlit run app/streamlit_app.py
+
+Never point this at the real data/ folder: it writes fake posts.
+"""
+from __future__ import annotations
+
+import os
+import random
+import shutil
+import sys
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
+
+import pandas as pd
+
+root = Path(os.environ.get("TRENDSCOPE_ROOT", ""))
+if not os.environ.get("TRENDSCOPE_ROOT") or (root / "data").resolve() == (Path(__file__).parents[1] / "data").resolve():
+    sys.exit("Set TRENDSCOPE_ROOT to a scratch folder (not this repo) before seeding demo data.")
+(root / "config").mkdir(parents=True, exist_ok=True)
+shutil.copy(Path(__file__).parents[1] / "config" / "sources.yaml", root / "config" / "sources.yaml")
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from trendscope import storage  # noqa: E402  (import after TRENDSCOPE_ROOT is set)
+
+random.seed(7)
+today = date.today()
+DAYS = 45
+background = {
+    "collectibles_toys": ["figure", "collection", "haul", "plush", "display shelf", "rare pull", "series"],
+    "tech_gadgets": ["keyboard", "keycaps", "lubed switches", "budget build", "iem", "desk setup"],
+    "memes_internet": ["template", "reaction", "cursed", "wholesome", "repost", "trend explained"],
+    "food_desserts": ["sourdough", "cookies", "cheesecake", "brownies", "croissant", "snack haul"],
+}
+# term -> (category, day it starts emerging, daily growth multiplier)
+emerging = {
+    "labubu": ("collectibles_toys", 6, 1.6),
+    "magnetic switches": ("tech_gadgets", 4, 1.7),
+    "dubai chocolate": ("food_desserts", 8, 1.4),
+    "italian brainrot": ("memes_internet", 3, 2.0),
+}
+
+SUFFIX = ["this week", "finally arrived", "worth it?", "first try", "hot take", "from Target", "restock"]
+rows, pid = [], 0
+for d in range(DAYS):
+    day = today - timedelta(days=DAYS - d)
+    for cat, words in background.items():
+        n = random.randint(80, 120)
+        for _ in range(n):
+            pid += 1
+            rows.append((pid, cat, day, f"My {random.choice(words)} {random.choice(words)} {random.choice(SUFFIX)}"))
+        for term, (tcat, start, growth) in emerging.items():
+            if tcat != cat:
+                continue
+            days_in = d - (DAYS - start)
+            k = int(1 + 2 * growth ** days_in) if days_in >= 0 else random.randint(0, 1)
+            for _ in range(k):
+                pid += 1
+                rows.append((pid, cat, day, f"{term} {random.choice(words)} {random.choice(SUFFIX)}"))
+
+posts = pd.DataFrame([{
+    "id": f"demo_{i}", "source": "reddit", "category": c, "channel": c,
+    "created_at": datetime.combine(dy, time(12), tzinfo=timezone.utc),
+    "title": t, "body": "", "score": random.randint(1, 500), "num_comments": 3, "url": "",
+} for i, c, dy, t in rows])
+storage.write_raw("reddit_posts", posts, today)
+
+wiki = []
+for d in range(DAYS):
+    day = today - timedelta(days=DAYS - d)
+    wiki.append({"date": day, "source": "wikipedia", "category": "collectibles_toys", "term": "labubu",
+                 "value": 2000 + (d > DAYS - 6) * 1500 * (d - DAYS + 7) + random.randint(-150, 150)})
+    wiki.append({"date": day, "source": "wikipedia", "category": "food_desserts", "term": "matcha",
+                 "value": 3000 + random.randint(-200, 200)})
+storage.write_raw("wiki_pageviews", pd.DataFrame(wiki), today)
+print(f"seeded {len(posts)} synthetic posts and {len(wiki)} pageview rows into {root / 'data'}")

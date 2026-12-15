@@ -1,0 +1,140 @@
+"""TrendScope dashboard. Deploy free on Streamlit Community Cloud (main file: app/streamlit_app.py).
+
+Reads only the small Parquet marts the pipeline commits, so it starts fast and
+picks up each daily run automatically after the cache expires.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from trendscope.config import MARTS_DIR  # noqa: E402
+
+st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
+
+# Fixed color per source (identity follows the source, never its rank).
+SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00b894", "google_trends": "#6a4ce2"}
+SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia", "google_trends": "Google Trends"}
+SERIES_1 = "#257de0"
+
+
+@st.cache_data(ttl=3600)
+def load(name: str) -> pd.DataFrame:
+    p = MARTS_DIR / f"{name}.parquet"
+    return pd.read_parquet(p) if p.exists() else pd.DataFrame()
+
+
+board, ts, posts = load("leaderboard"), load("timeseries"), load("sample_posts")
+wiki, history = load("wiki_breakouts"), load("leaderboard_history")
+
+st.title("TrendScope")
+if board.empty:
+    st.info("No data yet. Run `python -m trendscope.flows` or wait for the daily GitHub Action.")
+    st.stop()
+as_of = pd.to_datetime(board["as_of"].iloc[0]).date()
+st.caption(f"Emerging consumer, meme, and food trends from Reddit, Hacker News, Wikipedia and Google Trends. "
+           f"Data through **{as_of:%b %d, %Y}**, refreshed daily.")
+if os.environ.get("TRENDSCOPE_ROOT"):
+    st.warning("Showing data from TRENDSCOPE_ROOT, which may be synthetic demo data.")
+
+cats = sorted(board["category"].unique())
+f1, f2, f3 = st.columns([3, 1, 1])
+picked = f1.multiselect("Categories", cats, default=cats, format_func=lambda c: c.replace("_", " ").title())
+group_topics = f2.toggle("Group into topics", value=True, help="Collapse related terms (clustered by co-occurrence).")
+new_only = f3.toggle("Brand-new only", value=False)
+
+view = board[board["category"].isin(picked)]
+if new_only:
+    view = view[view["is_new"]]
+if group_topics:
+    view = (view.sort_values("trend_score", ascending=False)
+            .groupby("topic", as_index=False)
+            .agg(term=("topic", "first"), category=("category", "first"), trend_score=("trend_score", "max"),
+                 related=("term", lambda t: ", ".join([x for x in t][1:6])), sources=("sources", "first"),
+                 velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
+                 anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum")))
+view = view.sort_values("trend_score", ascending=False).head(25).reset_index(drop=True)
+
+# Rank change vs the previous run.
+if not history.empty:
+    prev_day = sorted(d for d in history["as_of"].unique() if d != board["as_of"].iloc[0])
+    if prev_day:
+        prev = history[history["as_of"] == prev_day[-1]].sort_values("trend_score", ascending=False)
+        prev_rank = {t: i + 1 for i, t in enumerate(prev["term"])}
+        view["vs_yesterday"] = [("new" if t not in prev_rank else f"{prev_rank[t] - (i + 1):+d}")
+                                for i, t in enumerate(view["term"])]
+
+k1, k2, k3 = st.columns(3)
+k1.metric("Emerging terms", len(board))
+k2.metric("Brand-new this week", int(board["is_new"].sum()))
+k3.metric("Confirmed by 2+ sources", int((board["n_sources_agree"] >= 2).sum()))
+
+left, right = st.columns([3, 2])
+with left:
+    st.subheader("Leaderboard")
+    top = view.head(15).iloc[::-1]
+    fig = go.Figure(go.Bar(
+        x=top["trend_score"], y=top["term"], orientation="h", marker_color=SERIES_1,
+        customdata=top[["category", "velocity", "zscore"]],
+        hovertemplate="<b>%{y}</b><br>score %{x:.1f}<br>%{customdata[0]}"
+                      "<br>velocity %{customdata[1]:.2f} (log2 growth)<br>z-score %{customdata[2]:.1f}<extra></extra>",
+    ))
+    fig.update_layout(height=480, margin=dict(l=0, r=10, t=10, b=30), xaxis_title="Trend score",
+                      plot_bgcolor="white", bargap=0.35, xaxis=dict(gridcolor="#eeeeee"))
+    st.plotly_chart(fig, width="stretch")
+
+with right:
+    st.subheader("Drill down")
+    term = st.selectbox("Term", view["term"].tolist())
+    s = ts[ts["term"] == term].copy()
+    if s.empty:
+        st.write("No time series for this term.")
+    else:
+        # Sources have wildly different units, so index each to its own early average = 100.
+        fig2 = go.Figure()
+        for src, g in s.groupby("source"):
+            g = g.sort_values("date")
+            base = g["value"].head(max(len(g) // 2, 1)).mean() or 1
+            fig2.add_trace(go.Scatter(
+                x=g["date"], y=g["value"] / base * 100, mode="lines", name=SOURCE_LABELS.get(src, src),
+                line=dict(width=2, color=SOURCE_COLORS.get(src, "#666666")),
+                hovertemplate="%{x|%b %d}: %{y:.0f}<extra>" + SOURCE_LABELS.get(src, src) + "</extra>"))
+        fig2.update_layout(height=300, margin=dict(l=0, r=0, t=10, b=0), hovermode="x unified",
+                           yaxis_title="Index (early avg = 100)", plot_bgcolor="white",
+                           legend=dict(orientation="h", y=-0.2), xaxis=dict(gridcolor="#eeeeee"),
+                           yaxis=dict(gridcolor="#eeeeee"))
+        st.plotly_chart(fig2, width="stretch")
+    p = posts[posts["term"] == term]
+    for r in p.itertuples():
+        st.markdown(f"- [{r.title}]({r.url}) · {r.source} · {r.score} pts" if r.url else f"- {r.title}")
+
+st.subheader("Details")
+cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
+                    "zscore", "recent_docs", "is_new", "anomaly", "gt_confirmed"] if c in view]
+st.dataframe(view[cols], width="stretch", hide_index=True,
+             column_config={"trend_score": st.column_config.ProgressColumn("trend score", min_value=0, max_value=100,
+                                                                           format="%.1f")})
+
+if not wiki.empty:
+    with st.expander("Wikipedia breakouts (general, not limited to watched categories)"):
+        st.dataframe(wiki[["term", "recent_mean", "baseline_mean", "velocity", "zscore", "emergence_score"]]
+                     .rename(columns={"recent_mean": "views/day now", "baseline_mean": "views/day before"}),
+                     width="stretch", hide_index=True)
+
+with st.expander("How the score works"):
+    st.markdown("""
+Each term's daily share of posts (or pageviews / search interest) over the last **3 days** is
+compared with the **28 days** before that:
+* **velocity** = log2 growth ratio, **z-score** = how unusual the jump is against the term's own noise,
+  **accel** = is it still speeding up.
+* An **Isolation Forest** flags statistical outliers across all terms.
+* Terms with more posts behind them get more weight, brand-new terms get a small boost,
+  and agreement across sources multiplies the score.
+* Related terms are clustered into **topics** with TF-IDF vectors of the posts that mention them.
+""")
