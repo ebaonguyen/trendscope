@@ -48,12 +48,15 @@ jobs:
         continue-on-error: true   # commit today's data first; the last step fails the run
         run: python -m trendscope.health
       - name: Commit new data
+        # Also after a failed dbt/ML step: YouTube, Steam and Twitch can't backfill, so raw data lost here is gone.
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "trendscope-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
           git diff --cached --quiet && echo "no changes" && exit 0
           git commit -m "data: daily run $(date -u +%F)"
+          git pull --rebase   # main may have moved during the run
           git push
       - name: Fail the run if a source looks broken (GitHub emails you; details in the run summary)
         if: steps.health.outcome == 'failure'

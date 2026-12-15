@@ -1,6 +1,6 @@
 # TrendScope
 
-**Spots emerging trends in consumer products, memes, food, and video games (think Labubu, squishies, magnetic keyboard switches, Dubai chocolate, the next breakout indie game) before they peak.**
+**Spots emerging trends in consumer products, memes and video formats, food, and video games (think Labubu, squishies, magnetic keyboard switches, Dubai chocolate, the Roblox "in this town" format, the next breakout indie game) before they peak.**
 
 An end-to-end data engineering + ML project built only on free tools that are standard in industry:
 
@@ -20,8 +20,11 @@ An end-to-end data engineering + ML project built only on free tools that are st
  YouTube ┤ ──► data/raw/<src>/*.parquet ─► stg_posts ─► int_post_terms (py) ─► int_term_daily ┐   │ trend_scores              │
  HN/Wiki ┤                           │  stg_wiki_pageviews ───────────────────────────┼─► fct_term_signals ─► leaderboard (+MLflow) │──► Streamlit
  GTrends ┤                           │  stg_gtrends ──────────────────────────────────┤   │ wiki_breakouts            │──► Superset
- Steam   ┤                           │  int_game_signals (Steam players + charts, ────┘   │ games_movers, top Shorts  │
- Twitch  ┘                           │                    Twitch viewers)             │   └───────────────────────────┘
+ Steam   ┤                           │  int_game_signals (Steam players + charts, ────┤   │ games_movers, top Shorts  │
+ Twitch  ┤                           │     Twitch viewers, Roblox players)            │   │ memes_now                 │
+ Roblox  ┤                           │  int_meme_signals (Imgflip templates, ─────────┘   └───────────────────────────┘
+ Imgflip ┤                           │                    Mastodon hashtags)          │
+ Mastodon┘                           │                                                │
                                      └──────────────── dbt tests = Dagster asset checks ┘
 ```
 
@@ -60,7 +63,7 @@ Then in VS Code: **Ctrl+Shift+P → "Python: Select Interpreter" → `.venv`**, 
 ```bash
 cp .env.example .env        # Windows: copy .env.example .env
 ```
-Fill in whatever you have (steps in [Set up the API keys](#set-up-the-api-keys)). Hacker News, Wikipedia and Google Trends need no keys. To load `.env` into your shell:
+Fill in whatever you have (steps in [Set up the API keys](#set-up-the-api-keys)). Hacker News, Wikipedia, Google Trends, Steam, Roblox, Imgflip and Mastodon need no keys. To load `.env` into your shell:
 ```bash
 set -a; source .env; set +a                                   # macOS / Linux
 Get-Content .env | % { if ($_ -match '^(\w+)=(.+)$') { Set-Item "env:$($matches[1])" $matches[2] } }   # PowerShell
@@ -131,9 +134,9 @@ docker compose down               # stop
 
 | Stage | What happens | Code |
 |---|---|---|
-| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Steam (concurrent players for the top 100 games, top sellers, new releases), Twitch (top 50 games by live viewers), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN and 90 days of Wikipedia. | `trendscope/ingest/`, `trendscope/definitions.py` |
+| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Steam (concurrent players for the top 100 games, top sellers, new releases), Twitch (top 50 games by live viewers), Roblox (live players on the roblox.com charts), Imgflip (top ~100 meme templates), Mastodon (trending hashtags), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN, 90 days of Wikipedia and 7 days of Mastodon. | `trendscope/ingest/`, `trendscope/definitions.py` |
 | **Land** | One small Parquet file per source per day under `data/raw/`, committed to git. | `trendscope/storage.py` |
-| **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams (a dbt **Python model**), computes each term's daily mentions per 1,000 posts and how fast the YouTube Shorts mentioning it gain views (`int_youtube_term_velocity`, from daily view snapshots). Steam players, Twitch viewers and Steam chart positions become daily signals for the games category (`int_game_signals`). Everything is unioned into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
+| **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams, plus 3-4 word phrases for the memes_formats category (a dbt **Python model**, see [Memes and formats](#memes-and-formats)), computes each term's daily mentions per 1,000 posts and how fast the YouTube Shorts mentioning it gain views (`int_youtube_term_velocity`, from daily view snapshots). Steam players, Twitch viewers, Steam chart positions and Roblox players become daily signals for the games category (`int_game_signals`); Imgflip template chart positions and Mastodon hashtag usage do the same for memes_formats (`int_meme_signals`). Everything is unioned into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
 | **Score** | For each term and source: last 3 days vs the 28 before. **velocity** (log2 growth), **z-score** against the term's own noise, **acceleration**, **novelty**, plus an **Isolation Forest** outlier flag. These blend into an `emergence_score`, boosted when several sources agree. | `trendscope/ml/scoring.py` |
 | **Confirm** | Top discovered terms are checked on Google Trends (`gt_confirmed`). | `trendscope/ml/score.py` |
 | **Cluster** | Related terms (e.g. "labubu", "pop mart", "blind box") are grouped into topics: TF-IDF of the posts that mention each term → agglomerative clustering on cosine distance. | `trendscope/ml/clustering.py` |
@@ -141,6 +144,15 @@ docker compose down               # stop
 | **Serve** | Marts exported to `data/marts/*.parquet` for Streamlit (filter by category and source, per-term charts, example posts from each source, games on the rise, fastest-growing Shorts); Superset queries the DuckDB warehouse directly. | `app/streamlit_app.py`, `docker-compose.yml` |
 
 Change categories, subreddits, Bluesky queries, Wikipedia articles, Google Trends seeds or detection windows in **`config/sources.yaml`**.
+
+### Memes and formats
+
+The `memes_formats` category tracks catchphrases and video formats, such as the Roblox "in this town" format, which plain word counts miss because they're mostly stopwords.
+
+* **Phrase mode:** the category has `phrases: true` in `config/sources.yaml`, so its YouTube Shorts titles and tags (and its Bluesky and Reddit posts) also count every 3-4 word phrase, stopwords included, plus short "quoted phrases". Phrases never cross a tag, hashtag or punctuation boundary. A phrase is flagged once the number of distinct channels using it jumps, like any other term, and the leaderboard prefers it over its parts ("in this town" over "town").
+* **Allowlist:** `config/phrases.txt` lists catchphrases to always track, in every category (e.g. "6 7", "in this town"). They skip the blocklist, search-word and common-word filters, but still need real growth and enough distinct accounts.
+* **Sources:** YouTube Shorts and Bluesky searches (`youtube_queries`, `bluesky_queries`), meme subreddits (only with Reddit credentials, see below), Imgflip's top templates (a template climbing or entering the chart), and Mastodon trending hashtags. Roblox experiences by live players feed the games category, since breakout Roblox games often start meme formats.
+* **Dashboard:** rising phrases appear on the leaderboard under *Memes Formats* (same thresholds and 12-per-category cap as every category). The *Memes & formats* tab shows today's Imgflip and Mastodon lists from day one, and the *Games* tab shows Roblox, while those sources warm up.
 
 ## Deploy (all free)
 
@@ -163,7 +175,10 @@ All free, no credit card. For local runs put them in `.env`; for the daily GitHu
 3. **APIs & Services → Credentials → Create credentials → API key**. Copy it.
 4. Recommended: click the key → **API restrictions → Restrict key → YouTube Data API v3** → Save.
 
-Each run uses about 1,700 of the 10,000 free daily quota units (15 Shorts searches at 100 units each, plus view-count lookups at 1 unit per 50 videos). Edit `youtube_queries` in `config/sources.yaml` to change the searches; the code caps a run at 40 searches. View growth per Short is in the dbt model `fct_youtube_view_growth`.
+Each run uses about 2,100 of the 10,000 free daily quota units (19 Shorts searches at 100 units each, plus view-count lookups at 1 unit per 50 videos). Edit `youtube_queries` in `config/sources.yaml` to change the searches; the code caps a run at 40 searches. View growth per Short is in the dbt model `fct_youtube_view_growth`.
+
+### Imgflip, Mastodon and Roblox (no key needed)
+Work out of the box. Imgflip's `get_memes` API returns the ~100 templates captioned most in the last 30 days; Mastodon's `/api/v1/trends/tags` returns trending hashtags with a week of history (instances under `memes.mastodon` in `config/sources.yaml`, default mastodon.social); Roblox's explore API returns the roblox.com charts with live player counts (`games.roblox.sorts`). The Roblox endpoints are public but undocumented, so if Roblox changes them the source logs a warning and lands 0 rows until the parser is updated.
 
 ### Steam (no key needed)
 Works out of the box. Each run records concurrent players for Steam's 100 most-played games plus the store's top sellers and new releases. Settings are under `games.steam` in `config/sources.yaml`.
@@ -179,12 +194,14 @@ Each run makes 51 calls (top 50 games + their live streams); the limit is 800 pe
 Repo → **Settings → Secrets and variables → Actions → New repository secret**, once per name: `BSKY_HANDLE`, `BSKY_APP_PASSWORD`, `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`. Then **Actions → daily-trend-run → Run workflow** to pull data right away.
 
 ### Reddit (`REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`), optional
-Reddit now requires approval for API access under its Responsible Builder Policy and blocks anonymous requests from GitHub's servers. Apply at https://www.reddit.com/prefs/apps only if you want to; everything works without it.
+Reddit now requires approval for API access under its Responsible Builder Policy and blocks anonymous requests from GitHub's servers. Apply at https://www.reddit.com/prefs/apps only if you want to; everything works without it. Without credentials the meme subreddits (r/MemeTemplatesOfficial, r/MemeEconomy, r/RobloxMemes) are only collected on local runs, where the public JSON endpoints usually work.
 
 ## Project layout
 
 ```
 config/sources.yaml          what to watch + detection settings
+config/blocklist.txt         words that are never trends
+config/phrases.txt           catchphrases that are always tracked
 trendscope/definitions.py    Dagster assets, asset checks, job, schedule
 trendscope/ingest/           one module per source
 trendscope/features.py       tokenizer shared by dbt and ML
@@ -197,11 +214,11 @@ data/raw, data/marts         committed data (warehouse.duckdb is rebuilt, not co
 
 ## Notes and limits
 
-* **Warm-up:** a source is only scored once it has 10 days of real data (see the *Data sources* panel in the dashboard). Hacker News, Wikipedia and Bluesky backfill on their first run (45, 90 and 28 days); YouTube, Steam and Twitch can't look back, so they build history day by day and switch on after about 10 daily runs.
+* **Warm-up:** a source is only scored once it has 10 days of real data (see the *Data sources* panel in the dashboard). Hacker News, Wikipedia, Bluesky and Mastodon backfill on their first run (45, 90, 28 and 7 days); YouTube, Steam, Twitch, Roblox and Imgflip can't look back, so they build history day by day and switch on after about 10 daily runs.
 * **Missed days:** if a daily run is skipped, the next one fetches Hacker News, Wikipedia and Bluesky from the last saved day (up to their first-run limits), so there are no gaps. YouTube, Steam and Twitch can't look back.
 * **Source health:** after each daily run, `python -m trendscope.health` checks every source landed rows today and at least a quarter of its usual count (median of the last 14 runs). Problems show in the run summary, in the dashboard's *Data sources* tab, and fail the GitHub Action, which emails you. Sources never set up (no API key) are listed as "not collected yet", not alerts.
 * **Review log:** every term that reaches the leaderboard is logged once in `data/review/leaderboard_review.csv`. Once a week, edit it on GitHub and set `verdict` to `real`, `noise` or `too_late`. The dashboard's *Review* tab shows precision per week and lists noise terms to add to `config/blocklist.txt`.
-* **Noise filtering** (one shared step for every source and category, `trendscope/ml/quality.py`): words in `config/blocklist.txt` (calendar words, everyday chatter, places, sports leagues; edit freely); each source's own search words; single everyday English words (`wordfreq` Zipf ≥ 4, e.g. "menu", "week"); words that aren't at least 2x more common in their category than on average; and terms with fewer than 12 distinct accounts in 3 days. A word counts once per account per day, so one bot repeating it doesn't make a trend.
+* **Noise filtering** (one shared step for every source and category, `trendscope/ml/quality.py`): words in `config/blocklist.txt` (calendar words, everyday chatter, places, sports leagues; edit freely); each source's own search words; single everyday English words (`wordfreq` Zipf ≥ 4, e.g. "menu", "week"); words that aren't at least 2x more common in their category than on average; and terms with fewer than 12 distinct accounts in 3 days. Phrases in `config/phrases.txt` skip the word-level filters. A word counts once per account per day, so one bot repeating it doesn't make a trend.
 * **Google Trends check:** top discovered terms are looked up on Google Trends only to set `gt_confirmed`; those lookups are stored in `data/raw/gtrends_confirm` and never count as a second source.
 * Google Trends via `pytrends` is unofficial and often rate-limited from cloud IPs; failures are logged and skipped.
 * Scores are relative signals for ranking, not forecasts.

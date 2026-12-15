@@ -36,6 +36,7 @@ background = {
     "tech_gadgets": ["keyboard", "keycaps", "lubed switches", "budget build", "iem", "desk setup"],
     "memes_internet": ["template", "reaction", "cursed", "wholesome", "repost", "trend explained"],
     "food_desserts": ["sourdough", "cookies", "cheesecake", "brownies", "croissant", "snack haul"],
+    "memes_formats": ["obby", "lobby", "npc", "sigma", "skit", "roleplay"],
 }
 # term -> (category, day it starts emerging, daily growth multiplier)
 emerging = {
@@ -43,6 +44,7 @@ emerging = {
     "magnetic switches": ("tech_gadgets", 4, 1.7),
     "dubai chocolate": ("food_desserts", 8, 1.4),
     "italian brainrot": ("memes_internet", 3, 2.0),
+    "in this town": ("memes_formats", 7, 1.6),   # a phrase made of stopwords, caught by phrase mode
 }
 
 SUFFIX = ["this week", "finally arrived", "worth it?", "first try", "hot take", "from Target", "restock"]
@@ -106,4 +108,28 @@ for d in range(DAYS):
                             "viewers": players // 20, "live_channels": 100, "rank": appid})
 storage.write_raw("steam_players", pd.DataFrame(steam_rows), today)
 storage.write_raw("twitch_games", pd.DataFrame(twitch_rows), today)
+# Meme sources: a template climbing Imgflip, a hashtag taking off on Mastodon, a Roblox breakout.
+img_rows, tag_rows, rbx_rows = [], [], []
+for d in range(DAYS):
+    day = today - timedelta(days=DAYS - d)
+    ts = datetime.combine(day, time(13), tzinfo=UTC)
+    climber = max(2, 60 - 8 * max(0, d - (DAYS - 7)))
+    for i, name in enumerate(["Drake Hotline Bling", "Distracted Boyfriend", "Two Buttons"], start=1):
+        img_rows.append({"date": day, "fetched_at": ts, "template_id": str(i), "name": name, "rank": i + 1,
+                         "captions": 1_000_000 + d * 1000, "url": ""})
+    img_rows.append({"date": day, "fetched_at": ts, "template_id": "99", "name": "Demo Rising Template",
+                     "rank": climber, "captions": 5000 + d * 400, "url": ""})
+    for tag, base, boom in [("caturday", 300, False), ("photography", 500, False), ("demoformat", 4, True)]:
+        acc = base * (1 + 0.8 * max(0, d - (DAYS - 5))) if boom else base
+        acc = int(acc * random.uniform(0.9, 1.1))
+        tag_rows.append({"date": day, "fetched_at": ts, "instance": "mastodon.social", "tag": tag,
+                         "uses": acc * 2, "accounts": acc})
+    for uid, name, base in [(1, "Steady Obby", 80_000), (2, "Demo Brainrot Tycoon", 5_000)]:
+        players = base * (1 + 0.7 * max(0, d - (DAYS - 5))) if uid == 2 else base
+        rbx_rows.append({"date": day, "fetched_at": ts, "universe_id": uid, "name": name,
+                         "players": int(players * random.uniform(0.95, 1.05)), "chart": "top-playing-now",
+                         "rank": uid})
+storage.write_raw("imgflip_templates", pd.DataFrame(img_rows), today)
+storage.write_raw("mastodon_tags", pd.DataFrame(tag_rows), today)
+storage.write_raw("roblox_games", pd.DataFrame(rbx_rows), today)
 print(f"seeded {len(posts)} synthetic posts (Reddit, Bluesky, YouTube) and {len(wiki)} pageview rows into {root / 'data'}")
