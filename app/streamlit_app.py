@@ -22,13 +22,16 @@ st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
 SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00b894",
                  "google_trends": "#6a4ce2", "bluesky": "#ee7fac", "youtube": "#ec4647",
                  "youtube_views": "#008a17", "steam_players": "#f2a600", "steam_charts": "#f2a600",
-                 "twitch_viewers": "#6a4ce2"}
+                 "twitch_viewers": "#6a4ce2", "roblox_players": "#ec4647", "imgflip": "#f47230",
+                 "mastodon": "#257de0"}
 # Sources that share a hue get a line style too, so color is never the only cue.
-SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash"}
+SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash", "roblox_players": "dot", "imgflip": "dash",
+               "mastodon": "dash"}
 SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia",
                  "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube Shorts",
                  "youtube_views": "YouTube views", "steam_players": "Steam players",
-                 "steam_charts": "Steam charts", "twitch_viewers": "Twitch viewers"}
+                 "steam_charts": "Steam charts", "twitch_viewers": "Twitch viewers",
+                 "roblox_players": "Roblox players", "imgflip": "Imgflip templates", "mastodon": "Mastodon hashtags"}
 SERIES_1 = "#257de0"
 
 
@@ -40,7 +43,7 @@ def load(name: str) -> pd.DataFrame:
 
 board, ts, posts = load("leaderboard"), load("timeseries"), load("sample_posts")
 wiki, history = load("wiki_breakouts"), load("leaderboard_history")
-shorts, games = load("youtube_top_shorts"), load("games_movers")
+shorts, games, memes = load("youtube_top_shorts"), load("games_movers"), load("memes_now")
 status, counts, games_today = load("source_status"), load("source_counts"), load("games_now")
 wiki_scores = load("trend_scores")
 
@@ -49,12 +52,14 @@ if board.empty:
     st.info("No data yet. Run `make run` (or the daily GitHub Action) to build the marts.")
     st.stop()
 as_of = pd.to_datetime(board["as_of"].iloc[0]).date()
-st.caption(f"Emerging consumer, meme, and food trends from Reddit, Bluesky, YouTube Shorts, Hacker News, Steam, Twitch, Wikipedia and Google Trends. "
+st.caption(f"Emerging consumer, meme, and food trends from Reddit, Bluesky, YouTube Shorts, Hacker News, Steam, Twitch, "
+           f"Roblox, Imgflip, Mastodon, Wikipedia and Google Trends. "
            f"Data through **{as_of:%b %d, %Y}**, refreshed daily.")
 COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube": "YouTube Shorts",
                 "hackernews": "HN stories", "wikipedia": "Wikipedia pageview days", "wikipedia_top": "Wikipedia top-article rows",
                 "google_trends": "Google Trends points", "steam": "Steam game-days", "twitch": "Twitch game-days",
-                "youtube_view_snapshots": "YouTube view snapshots"}
+                "youtube_view_snapshots": "YouTube view snapshots", "roblox": "Roblox game-days",
+                "imgflip": "Imgflip template-days", "mastodon": "Mastodon hashtag-days"}
 if not counts.empty:
     live = counts[counts["rows"] > 0].sort_values("rows", ascending=False)
     warming = set(status.loc[status["status"] != "active", "source"]) if not status.empty else set()
@@ -83,7 +88,8 @@ _status = status.set_index("source")["status"].to_dict() if not status.empty els
 _waiting = [x for x in picked_sources if x not in scored_sources]
 if _waiting:
     _tab_for = {"youtube": "YouTube Shorts", "youtube_views": "YouTube Shorts", "steam_players": "Games",
-                "steam_charts": "Games", "twitch_viewers": "Games", "wikipedia": "Wikipedia"}
+                "steam_charts": "Games", "twitch_viewers": "Games", "roblox_players": "Games",
+                "wikipedia": "Wikipedia", "imgflip": "Memes & formats", "mastodon": "Memes & formats"}
     st.info("No leaderboard terms yet from: " + "; ".join(
         f"{SOURCE_LABELS.get(x, x)}: {_status.get(x, 'no rising terms today')}"
         + (f", see the {_tab_for[x]} tab" if x in _tab_for else "") for x in _waiting))
@@ -93,7 +99,7 @@ if group_topics:
     view = (view.sort_values("trend_score", ascending=False)
             .groupby("topic", as_index=False)
             .agg(term=("topic", "first"), category=("category", "first"), trend_score=("trend_score", "max"),
-                 related=("term", lambda t: ", ".join([x for x in t][1:6])), sources=("sources", "first"),
+                 related=("term", lambda t: ", ".join(list(t)[1:6])), sources=("sources", "first"),
                  velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
                  anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum")))
 view = view.sort_values("trend_score", ascending=False).head(25).reset_index(drop=True)
@@ -153,8 +159,8 @@ with right:
         label = SOURCE_LABELS.get(r.source, r.source)
         st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
-tab_details, tab_yt, tab_games, tab_wiki, tab_sources = st.tabs(
-    ["Details", "YouTube Shorts", "Games", "Watchlist", "Data sources"])
+tab_details, tab_yt, tab_memes, tab_games, tab_wiki, tab_sources = st.tabs(
+    ["Details", "YouTube Shorts", "Memes & formats", "Games", "Watchlist", "Data sources"])
 
 with tab_details:
     cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
@@ -179,10 +185,45 @@ with tab_yt:
                 "like_rate": st.column_config.NumberColumn("like rate", format="percent"),
             })
 
+with tab_memes:
+    st.caption("Catchphrases and video formats (e.g. \"in this town\") are found as phrases in YouTube Shorts, "
+               "Bluesky and Reddit posts and show up on the leaderboard under Memes Formats. "
+               "Add phrases to always track in config/phrases.txt.")
+    meme_board = board[board["category"] == "memes_formats"]
+    if not meme_board.empty:
+        st.markdown("**Rising memes and formats**")
+        st.dataframe(meme_board[[c for c in ["term", "trend_score", "sources", "velocity", "zscore", "recent_docs",
+                                             "is_new"] if c in meme_board]],
+                     width="stretch", hide_index=True, column_config={
+                         "trend_score": st.column_config.ProgressColumn("trend score", min_value=0, max_value=100,
+                                                                        format="%.1f")})
+    img = memes[memes["source"] == "imgflip"] if not memes.empty else memes
+    tags = memes[memes["source"] == "mastodon"] if not memes.empty else memes
+    if img.empty and tags.empty:
+        st.info("No Imgflip or Mastodon data yet. Both need no key; they appear after the next daily run.")
+    else:
+        st.caption("Today's lists, shown from day one. Their trends are scored once each source has 10 days of data.")
+        c1, c2 = st.columns(2)
+        if not img.empty:
+            c1.markdown("**Imgflip top templates** (most captioned, last 30 days)")
+            c1.dataframe(img[["rank", "item", "change", "value", "url"]], width="stretch", hide_index=True,
+                         column_config={"item": "template",
+                                        "change": st.column_config.NumberColumn("places climbed (7d)", format="%+d",
+                                                                                help="Empty = new on the chart, or no earlier snapshot yet"),
+                                        "value": st.column_config.NumberColumn("captions (all time)", format="%d"),
+                                        "url": st.column_config.LinkColumn("image", display_text="view")})
+        if not tags.empty:
+            c2.markdown("**Mastodon trending hashtags** (accounts using it, latest full day)")
+            c2.dataframe(tags[["rank", "item", "value", "change", "url"]], width="stretch", hide_index=True,
+                         column_config={"item": "hashtag",
+                                        "value": st.column_config.NumberColumn("accounts", format="%d"),
+                                        "change": st.column_config.NumberColumn("vs prior 6 days", format="percent"),
+                                        "url": st.column_config.LinkColumn("link", display_text="open")})
+
 with tab_games:
     if not games.empty:
         st.markdown("**On the rise** (last 3 days vs the 28 before)")
-        g = games.assign(source=games["source"].map(lambda x: SOURCE_LABELS.get(x, x)),
+        g = games.assign(source=games["source"].replace(SOURCE_LABELS),
                          growth=(2 ** games["velocity"] - 1))
         st.dataframe(
             g[["term", "source", "recent_mean", "baseline_mean", "growth", "zscore", "emergence_score"]],
@@ -205,13 +246,20 @@ with tab_games:
             "steam_peak_players": st.column_config.NumberColumn("Steam peak players", format="%d"),
             "twitch_viewers": st.column_config.NumberColumn("Twitch viewers", format="%d"),
             "store_charts": "Steam store charts"})
+    rbx = memes[memes["source"] == "roblox"] if not memes.empty else memes
+    if not rbx.empty:
+        st.markdown("**Roblox right now** (live players, roblox.com charts)")
+        st.dataframe(rbx[["rank", "item", "value", "change", "url"]], width="stretch", hide_index=True,
+                     column_config={"item": "game",
+                                    "value": st.column_config.NumberColumn("players", format="%d"),
+                                    "change": st.column_config.NumberColumn("vs a week ago", format="percent"),
+                                    "url": st.column_config.LinkColumn("link", display_text="open")})
 
 with tab_wiki:
     st.caption("Every seed term from config/sources.yaml, rising or not. Only clear risers make the leaderboard.")
-    wl = wiki_scores[wiki_scores["source"].isin(["google_trends", "wikipedia"])] if not wiki_scores.empty else wiki_scores
     for src, title, unit in [("google_trends", "Google Trends (US search interest, 0-100)", "interest"),
                              ("wikipedia", "Wikipedia articles (daily pageviews)", "views/day")]:
-        part = wl[wl["source"] == src] if not wl.empty else wl
+        part = wiki_scores[wiki_scores["source"] == src] if not wiki_scores.empty else wiki_scores
         if part.empty:
             continue
         st.markdown(f"**{title}**")
@@ -231,13 +279,15 @@ with tab_wiki:
                      width="stretch", hide_index=True)
 
 with tab_sources:
-    st.caption("New sources warm up for 10 days of data before their trends are scored.")
+    st.caption("New sources warm up for 10 days of data before their trends are scored. "
+               "Mastodon returns a week of history on its first run; YouTube, Steam, Twitch, Roblox and Imgflip "
+               "can't look back, so they need about 10 daily runs.")
     if not status.empty:
-        st.dataframe(status.assign(source=status["source"].map(lambda x: SOURCE_LABELS.get(x, x)))
+        st.dataframe(status.assign(source=status["source"].replace(SOURCE_LABELS))
                      [["source", "days_of_history", "status"]], width="stretch", hide_index=True)
     if not counts.empty:
         st.markdown("**Rows collected**")
-        st.dataframe(counts.assign(source=counts["source"].map(lambda x: COUNT_LABELS.get(x, x))),
+        st.dataframe(counts.assign(source=counts["source"].replace(COUNT_LABELS)),
                      width="stretch", hide_index=True)
 
 with st.expander("How the score works"):

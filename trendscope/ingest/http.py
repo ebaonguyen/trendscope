@@ -12,6 +12,13 @@ _session = requests.Session()
 _session.headers["User-Agent"] = USER_AGENT
 
 
+def post_json(url: str, **kwargs) -> dict:
+    """POST on the shared session (User-Agent set), for login/token calls. Raises on HTTP errors."""
+    resp = _session.post(url, timeout=30, **kwargs)
+    resp.raise_for_status()
+    return resp.json()
+
+
 def get_json(url: str, *, params=None, headers=None, retries: int = 3, pause: float = 1.0):
     """GET with polite retries and backoff on 429/5xx. Returns None on 404/403."""
     for attempt in range(retries):
