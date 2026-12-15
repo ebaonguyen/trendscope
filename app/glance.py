@@ -2,7 +2,7 @@
 picture strips of what's hot right now (YouTube Shorts, games).
 
 Pure rendering: image URLs come from the term_visuals mart the daily pipeline builds,
-so nothing here calls an API. A missing or broken image falls back to a colored tile.
+so nothing here calls an API. Items without a real picture of the thing get no picture.
 """
 from __future__ import annotations
 
@@ -14,11 +14,6 @@ import pandas as pd
 
 from trendscope.ml.visuals import norm_key, youtube_thumb
 
-CATEGORY_EMOJI = {"collectibles_toys": "🧸", "tech_gadgets": "⌨️", "memes_internet": "😂",
-                  "food_desserts": "🍫", "fashion_beauty": "💄", "games": "🎮", "tech_news": "📰", "general": "🌐"}
-CATEGORY_TINT = {"collectibles_toys": "#f6e3c9", "tech_gadgets": "#dbe8f8", "memes_internet": "#f9dce8", "food_desserts": "#f4e1d4", "fashion_beauty": "#f3def3",
-                 "games": "#e1dcf7", "tech_news": "#dfeee5", "general": "#e8e8e8"}
-
 CSS = """
 <style>
 .tg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:4px 0 18px}
@@ -26,12 +21,12 @@ CSS = """
 .tg-card{border:1px solid rgba(128,128,128,.25);border-radius:12px;overflow:hidden;background:transparent;
   display:flex;flex-direction:column;color:inherit;text-decoration:none}
 .tg-img{position:relative;aspect-ratio:16/9;background-size:cover;background-position:center;
-  display:flex;align-items:center;justify-content:center;font-size:40px}
-.tg-img .tg-rank{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;
-  font-weight:600;padding:2px 8px;border-radius:10px}
-.tg-img .tg-growth{position:absolute;top:8px;right:8px;background:#006c10;color:#fff;font-size:13px;
-  font-weight:700;padding:2px 8px;border-radius:10px}
-.tg-img .tg-growth.new{background:#c2185b}
+  background-color:rgba(128,128,128,.08)}
+.tg-top{display:flex;justify-content:space-between;align-items:flex-start;padding:8px 8px 0}
+.tg-img .tg-top{position:absolute;inset:0 0 auto 0}
+.tg-rank{background:rgba(0,0,0,.7);color:#fff;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px}
+.tg-growth{background:#006c10;color:#fff;font-size:13px;font-weight:700;padding:2px 8px;border-radius:10px}
+.tg-growth.new{background:#c2185b}
 .tg-body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:5px}
 .tg-cat{font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.65}
 .tg-term{font-size:19px;font-weight:700;line-height:1.2}
@@ -88,21 +83,15 @@ def sparkline(values: list[float], color: str = "#257de0", w: int = 220, h: int 
     return f'<img class="tg-spark" src="{uri}" alt="{tip}" title="{tip}" style="width:100%;height:{h}px">'
 
 
-def _image(url, category: str, rank_label: str = "", growth: tuple[str, bool] | None = None) -> str:
-    tint = CATEGORY_TINT.get(category, "#e8e8e8")
-    # The image is layered over a tinted tile with the category emoji: if it's missing or
-    # fails to load, the tile shows through instead of a broken-image icon.
-    style = f"background-color:{tint};"
-    emoji = _e(CATEGORY_EMOJI.get(category, "📈"))
-    if url and isinstance(url, str) and url.startswith("https://"):
-        style += f"background-image:url('{_e(url)}');"
-        emoji = ""
-    out = f'<div class="tg-img" style="{style}">{emoji}'
-    if rank_label:
-        out += f'<span class="tg-rank">{_e(rank_label)}</span>'
+def _image(url, rank_label: str = "", growth: tuple[str, bool] | None = None) -> str:
+    """The item's own picture with rank and growth on top; without a picture, just those two."""
+    top = '<div class="tg-top">' + (f'<span class="tg-rank">{_e(rank_label)}</span>' if rank_label else "<span></span>")
     if growth:
-        out += f'<span class="tg-growth{" new" if growth[1] else ""}">{_e(growth[0])}</span>'
-    return out + "</div>"
+        top += f'<span class="tg-growth{" new" if growth[1] else ""}">{_e(growth[0])}</span>'
+    top += "</div>"
+    if isinstance(url, str) and url.startswith("https://"):
+        return f'<div class="tg-img" style="background-image:url(\'{_e(url)}\')">{top}</div>'
+    return top
 
 
 def _badges(sources, labels: dict, colors: dict) -> str:
@@ -167,9 +156,9 @@ def spotlight_html(board: pd.DataFrame, visuals: pd.DataFrame, ts: pd.DataFrame,
             title = f'<a href="{_e(v["link"])}" target="_blank" rel="noopener">{title}</a>'
         cards.append(
             '<div class="tg-card">'
-            + _image(v.get("image_url"), cat, "#1", growth_label(top["velocity"], top["is_new"]))
+            + _image(v.get("image_url"), "#1", growth_label(top["velocity"], top["is_new"]))
             + '<div class="tg-body">'
-            + f'<div class="tg-cat">{_e(CATEGORY_EMOJI.get(cat, "📈"))} {_e(cat.replace("_", " "))}'
+            + f'<div class="tg-cat">{_e(cat.replace("_", " "))}'
             + f' · score {float(top["trend_score"]):.0f}</div>'
             + f'<div class="tg-term">{title}</div>'
             + (f'<div class="tg-desc">{_e(desc)}</div>' if desc else "")
@@ -185,8 +174,7 @@ def _strip(items: list[dict]) -> str:
     for it in items:
         body = (f'<div class="tg-body"><div class="tg-term">{_e(it["title"])}</div>'
                 f'<div class="tg-meta">{_e(it.get("meta", ""))}</div></div>')
-        card = '<div class="tg-card tg-small">' + _image(it.get("image"), it.get("category", "general"),
-                                                           it.get("rank", ""), it.get("growth")) + body + "</div>"
+        card = '<div class="tg-card tg-small">' + _image(it.get("image"), it.get("rank", ""), it.get("growth")) + body + "</div>"
         if isinstance(it.get("link"), str):  # parquet gives NaN, not None, for a missing link
             card = f'<a href="{_e(it["link"])}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">{card}</a>'
         cards.append(card)
@@ -214,7 +202,7 @@ def games_strip(games_movers: pd.DataFrame, games_now: pd.DataFrame, visuals: pd
         g = games_movers.sort_values("emergence_score", ascending=False).drop_duplicates("term").head(n)
         for i, r in enumerate(g.itertuples(), 1):
             v = vis.get(norm_key(r.term), {})
-            items.append({"title": r.term, "image": v.get("image_url"), "category": "games", "rank": f"#{i}",
+            items.append({"title": r.term, "image": v.get("image_url"), "rank": f"#{i}",
                           "growth": growth_label(r.velocity, r.is_new), "link": v.get("link"),
                           "meta": f"{compact(r.recent_mean)}/day · {labels.get(r.source, r.source)}"})
     elif games_now is not None and not games_now.empty:
@@ -226,7 +214,7 @@ def games_strip(games_movers: pd.DataFrame, games_now: pd.DataFrame, visuals: pd
                 meta.append(f"{compact(r.steam_peak_players)} Steam players")
             if pd.notna(r.twitch_viewers):
                 meta.append(f"{compact(r.twitch_viewers)} Twitch viewers")
-            items.append({"title": r.game, "image": v.get("image_url"), "category": "games", "rank": f"#{i}",
+            items.append({"title": r.game, "image": v.get("image_url"), "rank": f"#{i}",
                           "link": v.get("link"), "meta": " · ".join(meta)})
     else:
         return "", ""

@@ -56,11 +56,11 @@ def youtube_thumb(video_id: str | None) -> str | None:
 
 
 def pick_wiki_page(term: str, pages: list[dict]) -> dict | None:
-    """Choose a search hit only when it clearly names the same thing.
+    """Choose a search hit only when it is exactly the term's own article.
 
-    Search hits must not be disambiguation pages or "Title (qualifier)" pages, and every word
-    of the title has to appear in the term ("Pop Mart" for "crybaby pop mart" is fine,
-    "Astra (rocket)" for a news term "astra" is not). A wrong picture is worse than none.
+    The title must have the same words as the term ("Freeze-dried candy" for "freeze dried
+    candy"), and not be a disambiguation or "Title (qualifier)" page. "Pop Mart" for
+    "crybaby pop mart" is rejected: a picture of the brand is not a picture of the thing.
     """
     pages = sorted((p for p in pages if not p.get("missing") and not p.get("invalid")),
                    key=lambda p: p.get("index", 0))
@@ -70,8 +70,7 @@ def pick_wiki_page(term: str, pages: list[dict]) -> dict | None:
         title = p.get("title", "")
         if "(" in title:
             continue
-        tt, term_tokens = set(_tokens(title)), set(_tokens(term))
-        if tt and tt <= term_tokens:
+        if _tokens(title) == _tokens(term):
             return p
     return None
 

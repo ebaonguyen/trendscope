@@ -16,8 +16,9 @@ def test_pick_wiki_page_rejects_ambiguous_hits():
     disamb = {"title": "Astra", "index": 1, "pageprops": {"disambiguation": ""}}
     qualified = {"title": "Astra (rocket)", "index": 2}
     assert visuals.pick_wiki_page("astra", [disamb, qualified]) is None
-    # A more general article is fine ("Pop Mart" for "crybaby pop mart"), a different one is not.
-    assert visuals.pick_wiki_page("crybaby pop mart", [{"title": "Pop Mart", "index": 1}])["title"] == "Pop Mart"
+    # Only the thing's own article: the brand is not the product.
+    assert visuals.pick_wiki_page("crybaby pop mart", [{"title": "Pop Mart", "index": 1}]) is None
+    assert visuals.pick_wiki_page("freeze dried candy", [{"title": "Freeze-dried candy", "index": 1}])
     assert visuals.pick_wiki_page("drop plushie", [{"title": "Plush toy", "index": 1}]) is None
 
 
@@ -68,7 +69,7 @@ def test_glance_cards_escape_and_fall_back():
                           "sources": [["bluesky"], ["wikipedia"]]})
     html = glance.spotlight_html(board, pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), {}, {})
     assert "&lt;b&gt;x&lt;/b&gt;" in html and "<b>x</b>" not in html
-    assert "🍫" in html                                           # placeholder tile, no image
+    assert "class=\"tg-img\"" not in html                                 # no picture, no stand-in
     assert "+100%" in html and "NEW" in html
     assert glance.growth_label(5.0) == ("▲ 32×", False)
     assert glance.growth_label(5.0, pd.Series([True]).iloc[0]) == ("NEW", True)   # numpy bool from parquet
