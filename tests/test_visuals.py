@@ -71,3 +71,5 @@ def test_glance_cards_escape_and_fall_back():
     assert "🍫" in html                                           # placeholder tile, no image
     assert "+100%" in html and "NEW" in html
     assert glance.growth_label(5.0) == ("▲ 32×", False)
+    assert glance.growth_label(5.0, pd.Series([True]).iloc[0]) == ("NEW", True)   # numpy bool from parquet
+    assert 'href=""' not in glance._strip([{"title": "g", "link": float("nan")}])

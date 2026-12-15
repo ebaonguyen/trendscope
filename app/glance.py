@@ -52,7 +52,7 @@ def _e(x) -> str:
 
 def growth_label(velocity, is_new=False) -> tuple[str, bool]:
     """Velocity is log2(now / before). Brand-new terms have no meaningful 'before'."""
-    if is_new is True or velocity is None or pd.isna(velocity):
+    if (not pd.isna(is_new) and bool(is_new)) or velocity is None or pd.isna(velocity):
         return "NEW", True
     g = 2 ** float(velocity) - 1
     if g >= 10:
@@ -189,7 +189,7 @@ def _strip(items: list[dict]) -> str:
                 f'<div class="tg-meta">{_e(it.get("meta", ""))}</div></div>')
         card = '<div class="tg-card tg-small">' + _image(it.get("image"), it.get("category", "general"),
                                                            it.get("rank", ""), it.get("growth")) + body + "</div>"
-        if it.get("link"):
+        if isinstance(it.get("link"), str):  # parquet gives NaN, not None, for a missing link
             card = f'<a href="{_e(it["link"])}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">{card}</a>'
         cards.append(card)
     return CSS + '<div class="tg-strip">' + "".join(cards) + "</div>" if cards else ""
