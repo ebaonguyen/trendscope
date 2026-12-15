@@ -87,12 +87,22 @@ memes:
     max_tags: 40                          # 20 per request
 
 # Daily "what's hot" charts (trendscope/ingest/charts.py). Movies, TV, music, podcasts, anime and books
-# go to media_entertainment, App Store apps to apps, Google "Trending now" searches to search_trends.
+# go to media_entertainment, App Store apps to apps, Google "Trending now" searches to search_trends
+# (plus per-category Trending now lists mapped below).
 # Keyless: Apple charts, AniList, Open Library, Google Trending. Optional keys: TMDB, Trakt, Last.fm.
 charts:
   size: 50                       # items per chart
   country: us                    # Apple charts and Google Trending region
   lastfm_country: united states  # Last.fm uses country names
+  # Google "Trending now" category id -> our category (top `size` per category, past 24h).
+  # Ids: 2 beauty/fashion, 4 entertainment, 5 food/drink, 6 games, 8 hobbies/leisure,
+  # 16 shopping, 17 sports. Shopping and sports have no matching category yet, so they're off.
+  google_categories:
+    2: fashion_beauty
+    4: media_entertainment
+    5: food_desserts
+    6: games
+    8: activities_hobbies
 
 # Hacker News is general tech news, so it gets its own category.
 hackernews:

@@ -1,3 +1,7 @@
+import json
+
+import pytest
+
 from trendscope.ingest import charts
 
 
@@ -51,3 +55,25 @@ def test_trakt_uses_watchers(monkeypatch):
     monkeypatch.setattr(charts, "get_json", fake_get_json)
     rows = charts.trakt({"size": 10})
     assert [(r["chart"], r["value"]) for r in rows] == [("movies", 42), ("shows", 42)]
+
+
+def test_google_trending_categories_maps_page_data(monkeypatch):
+    def trend(title, vol, cats):
+        return [title, None, "US", [1], None, None, vol, None, 500, [], cats, [], title]
+
+    data = [None, [trend("wicked", 50000, [4]), trend("lakers", 900000, [17]),
+                   trend("labubu", 20000, [8, 16]), trend("zelda", 100000, [6, 4]), trend("x", None, [4])]]
+    page = f"<script>AF_initDataCallback({{key: 'ds:0', hash: '1', data:{json.dumps(data)}, sideChannel: {{}}}});</script>"
+
+    class Resp:
+        text = page
+
+    monkeypatch.setattr(charts, "fetch", lambda *a, **k: Resp())
+    c = {"country": "us", "size": 2, "google_categories": {4: "media_entertainment", 6: "games", 8: "activities_hobbies"}}
+    rows = [(r["category"], r["rank"], r["title"], r["value"]) for r in charts.google_trending_categories(c)]
+    assert rows == [("games", 1, "zelda", 100000.0), ("media_entertainment", 1, "zelda", 100000.0),
+                    ("media_entertainment", 2, "wicked", 50000.0), ("activities_hobbies", 1, "labubu", 20000.0)]
+
+    Resp.text = "<html>consent</html>"
+    with pytest.raises(ValueError):
+        charts.google_trending_categories(c)
