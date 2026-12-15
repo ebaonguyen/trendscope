@@ -45,6 +45,11 @@ jobs:
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
         run: dagster job execute -m trendscope.definitions -j daily_refresh
+      - name: Check each source landed about as many rows as usual
+        id: health
+        if: ${{ !cancelled() }}   # also after a failed pipeline step
+        continue-on-error: true   # commit today's data first; the last step fails the run
+        run: python -m trendscope.health
       - name: Commit new data
         # Also after a failed dbt/ML step: YouTube, Steam and Twitch can't backfill, so raw data lost here is gone.
         if: ${{ !cancelled() }}
@@ -56,3 +61,6 @@ jobs:
           git commit -m "data: daily run $(date -u +%F)"
           git pull --rebase   # main may have moved during the run
           git push
+      - name: Fail the run if a source looks broken (GitHub emails you; details in the run summary)
+        if: steps.health.outcome == 'failure'
+        run: exit 1

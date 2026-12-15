@@ -95,8 +95,19 @@ def write_raw(dataset: str, df: pd.DataFrame, run_date: date | None = None) -> P
     return out
 
 
-def has_rows(dataset: str) -> bool:
-    return any(p.name != "_schema.parquet" for p in (RAW_DIR / dataset).glob("*.parquet"))
+def run_files(dataset: str) -> dict[date, Path]:
+    """The dataset's daily files by run date, oldest first."""
+    files = (p for p in (RAW_DIR / dataset).glob("*.parquet") if p.name != "_schema.parquet")
+    return dict(sorted((date.fromisoformat(p.stem), p) for p in files))
+
+
+def fetch_days(dataset: str, first_run: int, normal: int) -> int:
+    """Days of history to request: `first_run` for a new dataset, otherwise every day since the
+    last saved run (at least `normal`, at most `first_run`), so missed daily runs are backfilled."""
+    dates = run_files(dataset)
+    if not dates:
+        return first_run
+    return min(first_run, max(normal, (date.today() - max(dates)).days + 1))
 
 
 def write_mart(table: str, df: pd.DataFrame) -> Path:
