@@ -53,7 +53,6 @@ def score_series(
     base = grid.loc[[d for d in grid.index if d < recent_start]]
 
     r_mean, b_mean = recent.mean(), base.mean()
-    # Floor the std so a flat-zero baseline doesn't produce infinite z-scores.
     # Floor each series' std (at 0.5, or 5% of its own baseline level) so a flat or
     # all-zero baseline doesn't produce infinite z-scores.
     b_std = np.maximum(base.std(ddof=0), np.maximum(0.05 * b_mean, 0.5))
@@ -140,8 +139,8 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
                 is_new=("is_new", "max"),
                 anomaly=("anomaly", "max"))
            .reset_index())
-    strong = s[s["zscore"] > 2].groupby("term")["source"].nunique()
-    agg["n_sources_agree"] = agg["term"].map(strong).fillna(0).astype(int)
+    agree = s[s["zscore"] > 2].groupby("term")["source"].nunique()
+    agg["n_sources_agree"] = agg["term"].map(agree).fillna(0).astype(int)
     agg["trend_score"] = (agg["best_score"] * (1 + 0.25 * (agg["n_sources_agree"] - 1).clip(lower=0))).round(2)
     agg = _drop_subsumed(agg.sort_values("trend_score", ascending=False))
     agg = agg.groupby("category", group_keys=False).head(max_per_category)
