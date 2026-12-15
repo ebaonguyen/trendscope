@@ -53,7 +53,6 @@ def score_series(
     base = grid.loc[[d for d in grid.index if d < recent_start]]
 
     r_mean, b_mean = recent.mean(), base.mean()
-    # Floor the std so a flat-zero baseline doesn't produce infinite z-scores.
     # Floor each series' std (at 0.5, or 5% of its own baseline level) so a flat or
     # all-zero baseline doesn't produce infinite z-scores.
     b_std = np.maximum(base.std(ddof=0), np.maximum(0.05 * b_mean, 0.5))

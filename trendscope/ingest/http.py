@@ -15,14 +15,22 @@ _session.headers["User-Agent"] = USER_AGENT
 def get_json(url: str, *, params=None, headers=None, retries: int = 3, pause: float = 1.0):
     """GET with polite retries and backoff on 429/5xx. Returns None on 404/403."""
     for attempt in range(retries):
-        resp = _session.get(url, params=params, headers=headers, timeout=30)
+        wait = pause * 2 ** attempt * 5
+        try:
+            resp = _session.get(url, params=params, headers=headers, timeout=30)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            # One dropped connection shouldn't throw away every other request of the run.
+            log.warning("%s -> %s, retrying in %.0fs", url, e, wait)
+            if attempt + 1 < retries:
+                time.sleep(wait)
+            continue
         if resp.status_code in (403, 404):
             log.warning("%s -> %s, skipping", url, resp.status_code)
             return None
         if resp.status_code == 429 or resp.status_code >= 500:
-            wait = pause * 2 ** attempt * 5
             log.warning("%s -> %s, retrying in %.0fs", url, resp.status_code, wait)
-            time.sleep(wait)
+            if attempt + 1 < retries:
+                time.sleep(wait)
             continue
         resp.raise_for_status()
         time.sleep(pause)  # stay well under free rate limits
