@@ -69,7 +69,8 @@ def ingest() -> dict[str, pd.DataFrame]:
             if name:
                 new_names[appid] = name
         player_rows.append({"date": today, "fetched_at": now, "appid": appid, "name": name,
-                            "players": int(r.get("concurrent_in_game") or 0),
+                            # the charts API reports the day's peak; concurrent is often absent
+                            "players": int(r.get("concurrent_in_game") or r.get("peak_in_game") or 0),
                             "peak_players": int(r.get("peak_in_game") or 0), "rank": int(r["rank"])})
 
     apps = pd.DataFrame([{"appid": a, "name": n} for a, n in new_names.items()])

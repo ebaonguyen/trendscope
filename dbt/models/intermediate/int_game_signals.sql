@@ -1,9 +1,9 @@
 -- Games as daily signals in the same shape as every other source (category = games):
---   steam_players   concurrent players
+--   steam_players   daily peak concurrent players
 --   twitch_viewers  live viewers
 --   steam_charts    store chart position, flipped so climbing the chart = a rising value
 select signal_date, 'steam_players' as source, 'games' as category, lower(game) as term,
-       max(players)::double as value
+       max(greatest(players, peak_players))::double as value
 from {{ ref('stg_steam_players') }}
 group by all
 
