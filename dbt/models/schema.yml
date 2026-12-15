@@ -23,6 +23,9 @@ models:
       - name: docs
         data_tests: [not_null]
 
+  - name: int_youtube_term_velocity
+    description: Sum of views/day of the Shorts mentioning each term, by upload day.
+
   - name: fct_term_signals
     description: Input to the emergence-scoring ML step.
     columns:

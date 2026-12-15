@@ -5,7 +5,7 @@
         -> trend_scores -> leaderboard, wiki_breakouts                          (ML assets)
 
 Local UI:   dagster dev -m trendscope.definitions
-CLI run:    dagster asset materialize -m trendscope.definitions --select '*'
+CLI run:    dagster job execute -m trendscope.definitions -j daily_refresh
 """
 
 import logging
@@ -32,10 +32,10 @@ def _land(context: dg.AssetExecutionContext, dataset: str, fetch) -> dg.Material
     storage.ensure_schemas()
     try:
         df = fetch()
+        path = storage.write_raw(dataset, df)
     except Exception as e:  # noqa: BLE001
         context.log.warning(f"{dataset}: source failed, skipping this run: {e}")
-        df = pd.DataFrame()
-    path = storage.write_raw(dataset, df)
+        df, path = pd.DataFrame(), None
     return dg.MaterializeResult(metadata={"rows": len(df), "file": str(path) if path else "none"})
 
 
@@ -69,11 +69,11 @@ def youtube_shorts(context):
     storage.ensure_schemas()
     try:
         posts, stats = youtube.ingest()
+        storage.write_raw("youtube_posts", posts)
+        storage.write_raw("yt_video_stats", stats)
     except Exception as e:  # noqa: BLE001
         context.log.warning(f"youtube: source failed, skipping this run: {e}")
         posts, stats = pd.DataFrame(), pd.DataFrame()
-    storage.write_raw("youtube_posts", posts)
-    storage.write_raw("yt_video_stats", stats)
     yield dg.MaterializeResult(asset_key=["raw", "youtube_posts"], metadata={"rows": len(posts)})
     yield dg.MaterializeResult(asset_key=["raw", "yt_video_stats"], metadata={"rows": len(stats)})
 
@@ -138,6 +138,14 @@ def wiki_breakouts(context) -> pd.DataFrame:
     return score.wiki_breakouts()
 
 
+@dg.asset(deps=[dg.AssetKey("fct_youtube_view_growth")], group_name="ml", compute_kind="python",
+          description="YouTube Shorts gaining views fastest (exported for the dashboard).")
+def youtube_top_shorts(context) -> pd.DataFrame:
+    df = score.youtube_top_shorts()
+    context.add_output_metadata({"shorts": len(df)})
+    return df
+
+
 @dg.asset_check(asset=leaderboard, description="The pipeline should surface at least a few emerging terms.")
 def leaderboard_not_empty(leaderboard: pd.DataFrame) -> dg.AssetCheckResult:
     return dg.AssetCheckResult(passed=len(leaderboard) >= 5, metadata={"terms": len(leaderboard)})
@@ -145,13 +153,23 @@ def leaderboard_not_empty(leaderboard: pd.DataFrame) -> dg.AssetCheckResult:
 
 # ---------- jobs & schedules ----------
 
-daily_job = dg.define_asset_job("daily_refresh", selection=dg.AssetSelection.all())
+# Named jobs so nothing needs a `*` on the command line (Windows expands `*` into file names).
+#   dagster job execute -m trendscope.definitions -j <name>
+daily_job = dg.define_asset_job("daily_refresh", selection=dg.AssetSelection.all(),
+                                description="Everything: ingest -> dbt build + tests -> ML.")
+ingest_job = dg.define_asset_job("ingest_only", selection=dg.AssetSelection.groups("ingest"),
+                                 description="Only call the APIs and land raw Parquet.")
+transform_job = dg.define_asset_job("transform_and_score",
+                                    selection=dg.AssetSelection.all() - dg.AssetSelection.groups("ingest"),
+                                    description="dbt + ML on data already landed. No API calls.")
+score_job = dg.define_asset_job("score_only", selection=dg.AssetSelection.groups("ml"),
+                                description="Only the ML step, on the current warehouse.")
 
 defs = dg.Definitions(
     assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, wiki_pageviews, wiki_top, gtrends,
-            dbt_models, trend_scores, leaderboard, wiki_breakouts],
+            dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts],
     asset_checks=[leaderboard_not_empty],
-    jobs=[daily_job],
+    jobs=[daily_job, ingest_job, transform_job, score_job],
     # Active when the Dagster daemon is running (e.g. `docker compose up`).
     # In GitHub Actions the same job is launched by cron instead.
     schedules=[dg.ScheduleDefinition(job=daily_job, cron_schedule="17 13 * * *",

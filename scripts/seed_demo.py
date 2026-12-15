@@ -2,7 +2,7 @@
 
   TRENDSCOPE_ROOT=/tmp/demo python scripts/seed_demo.py
   (cd dbt && TRENDSCOPE_DATA=/tmp/demo/data dbt parse --quiet)
-  TRENDSCOPE_ROOT=/tmp/demo dagster asset materialize -m trendscope.definitions --select 'key:stg_* or key:int_* or key:fct_* or group:ml'
+  TRENDSCOPE_ROOT=/tmp/demo dagster job execute -m trendscope.definitions -j transform_and_score
   TRENDSCOPE_ROOT=/tmp/demo streamlit run app/streamlit_app.py
 
 Never point this at the real data/ folder: it writes fake posts.
@@ -63,12 +63,25 @@ for d in range(DAYS):
                 pid += 1
                 rows.append((pid, cat, day, f"{term} {random.choice(words)} {random.choice(SUFFIX)}"))
 
+SOURCES = ["reddit", "bluesky", "youtube"]
+PREFIX = {"reddit": "demo_", "bluesky": "bsky_demo_", "youtube": "yt_demo"}
 posts = pd.DataFrame([{
-    "id": f"demo_{i}", "source": "reddit", "category": c, "channel": c,
+    "id": PREFIX[src] + str(i), "source": src, "category": c, "channel": c,
     "created_at": datetime.combine(dy, time(12), tzinfo=UTC),
-    "title": t, "body": "", "score": random.randint(1, 500), "num_comments": 3, "url": "",
-} for i, c, dy, t in rows])
-storage.write_raw("reddit_posts", posts, today)
+    "title": t, "body": "",
+    "score": random.randint(1_000, 2_000_000) if src == "youtube" else random.randint(1, 500),
+    "num_comments": 3, "url": "",
+} for i, c, dy, t in rows for src in [random.choice(SOURCES)]])
+for src, dataset in [("reddit", "reddit_posts"), ("bluesky", "bsky_posts"), ("youtube", "youtube_posts")]:
+    storage.write_raw(dataset, posts[posts["source"] == src], today)
+
+yt = posts[posts["source"] == "youtube"]
+stats = pd.DataFrame({
+    "video_id": yt["id"].str.removeprefix("yt_"),
+    "fetched_at": pd.Timestamp.now(tz="UTC"),
+    "views": yt["score"], "likes": (yt["score"] * 0.05).astype(int), "comments": 10,
+})
+storage.write_raw("yt_video_stats", stats, today)
 
 wiki = []
 for d in range(DAYS):
@@ -78,4 +91,4 @@ for d in range(DAYS):
     wiki.append({"date": day, "source": "wikipedia", "category": "food_desserts", "term": "matcha",
                  "value": 3000 + random.randint(-200, 200)})
 storage.write_raw("wiki_pageviews", pd.DataFrame(wiki), today)
-print(f"seeded {len(posts)} synthetic posts and {len(wiki)} pageview rows into {root / 'data'}")
+print(f"seeded {len(posts)} synthetic posts (Reddit, Bluesky, YouTube) and {len(wiki)} pageview rows into {root / 'data'}")

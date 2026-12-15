@@ -32,14 +32,14 @@ jobs:
       - name: Parse dbt project (builds the manifest Dagster reads)
         working-directory: dbt
         run: dbt parse --quiet
-      - name: Materialize all assets (ingest -> dbt build + tests -> ML)
+      - name: Run the daily_refresh job (ingest -> dbt build + tests -> ML)
         env:
           REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
           REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
           BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
           BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-        run: dagster asset materialize -m trendscope.definitions --select '*'
+        run: dagster job execute -m trendscope.definitions -j daily_refresh
       - name: Commit new data
         run: |
           git config user.name "trendscope-bot"

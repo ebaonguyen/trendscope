@@ -87,6 +87,17 @@ def wiki_breakouts(as_of: date | None = None, top_k: int = 30) -> pd.DataFrame:
     return scored
 
 
+def youtube_top_shorts(top_k: int = 30) -> pd.DataFrame:
+    """Shorts gaining views fastest, for the dashboard."""
+    df = _read(f"""select video_id, title, category, channel, url, published_at, views, likes,
+                          views_per_day, like_rate
+                   from fct_youtube_view_growth
+                   where title is not null and category <> 'trending'
+                   order by views_per_day desc limit {top_k}""")
+    storage.write_mart("youtube_top_shorts", df)
+    return df
+
+
 # ---------- helpers ----------
 
 def _confirm_with_google_trends(board, as_of, cfg):
@@ -117,13 +128,18 @@ def _timeseries_for(board, as_of, days=90):
     return df
 
 
-def _sample_posts(board, posts, per_term=5):
+def _sample_posts(board, posts, per_source=2, per_term=6):
+    """Top posts per term, a couple from each source (YouTube views would otherwise outrank every like count)."""
     cols = ["term", "title", "url", "score", "source", "channel", "date"]
     if board.empty or posts.empty:
         return pd.DataFrame(columns=cols)
     post_terms = posts["text"].map(extract_terms)
-    rows = [posts[post_terms.map(lambda ts, t=term: t in ts)].nlargest(per_term, "score").assign(term=term)[cols]
-            for term in board["term"]]
+    rows = []
+    for term in board["term"]:
+        hits = posts[post_terms.map(lambda ts, t=term: t in ts)]
+        top = (hits.sort_values("score", ascending=False).groupby("source").head(per_source)
+               .sort_values("score", ascending=False).head(per_term))
+        rows.append(top.assign(term=term)[cols])
     return pd.concat(rows, ignore_index=True)
 
 

@@ -20,9 +20,11 @@ st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
 
 # Fixed color per source (identity follows the source, never its rank).
 SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00b894",
-                 "google_trends": "#6a4ce2", "bluesky": "#ee7fac", "youtube": "#ec4647"}
+                 "google_trends": "#6a4ce2", "bluesky": "#ee7fac", "youtube": "#ec4647",
+                 "youtube_views": "#008a17"}
 SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia",
-                 "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube"}
+                 "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube Shorts",
+                 "youtube_views": "YouTube views"}
 SERIES_1 = "#257de0"
 
 
@@ -34,6 +36,7 @@ def load(name: str) -> pd.DataFrame:
 
 board, ts, posts = load("leaderboard"), load("timeseries"), load("sample_posts")
 wiki, history = load("wiki_breakouts"), load("leaderboard_history")
+shorts = load("youtube_top_shorts")
 
 st.title("TrendScope")
 if board.empty:
@@ -46,12 +49,16 @@ if os.environ.get("TRENDSCOPE_ROOT"):
     st.warning("Showing data from TRENDSCOPE_ROOT, which may be synthetic demo data.")
 
 cats = sorted(board["category"].unique())
-f1, f2, f3 = st.columns([3, 1, 1])
+all_sources = sorted({s for row in board["sources"] for s in row})
+f1, f2, f3, f4 = st.columns([3, 3, 1, 1])
 picked = f1.multiselect("Categories", cats, default=cats, format_func=lambda c: c.replace("_", " ").title())
-group_topics = f2.toggle("Group into topics", value=True, help="Collapse related terms (clustered by co-occurrence).")
-new_only = f3.toggle("Brand-new only", value=False)
+picked_sources = f2.multiselect("Sources", all_sources, default=all_sources,
+                                format_func=lambda s: SOURCE_LABELS.get(s, s.replace("_", " ").title()),
+                                help="Show terms detected by any of these sources.")
+group_topics = f3.toggle("Group into topics", value=True, help="Collapse related terms (clustered by co-occurrence).")
+new_only = f4.toggle("Brand-new only", value=False)
 
-view = board[board["category"].isin(picked)]
+view = board[board["category"].isin(picked) & board["sources"].map(lambda xs: bool(set(xs) & set(picked_sources)))]
 if new_only:
     view = view[view["is_new"]]
 if group_topics:
@@ -114,7 +121,9 @@ with right:
         st.plotly_chart(fig2, width="stretch")
     p = posts[posts["term"] == term]
     for r in p.itertuples():
-        st.markdown(f"- [{r.title}]({r.url}) · {r.source} · {r.score} pts" if r.url else f"- {r.title}")
+        unit = "views" if r.source == "youtube" else "pts"
+        label = SOURCE_LABELS.get(r.source, r.source)
+        st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
 st.subheader("Details")
 cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
@@ -122,6 +131,18 @@ cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related"
 st.dataframe(view[cols], width="stretch", hide_index=True,
              column_config={"trend_score": st.column_config.ProgressColumn("trend score", min_value=0, max_value=100,
                                                                            format="%.1f")})
+
+if not shorts.empty:
+    st.subheader("YouTube Shorts gaining views fastest")
+    st.dataframe(
+        shorts[["title", "category", "channel", "views_per_day", "views", "like_rate", "url"]],
+        width="stretch", hide_index=True,
+        column_config={
+            "url": st.column_config.LinkColumn("link", display_text="watch"),
+            "views_per_day": st.column_config.NumberColumn("views / day", format="%d"),
+            "views": st.column_config.NumberColumn(format="%d"),
+            "like_rate": st.column_config.NumberColumn("like rate", format="percent"),
+        })
 
 if not wiki.empty:
     with st.expander("Wikipedia breakouts (general, not limited to watched categories)"):

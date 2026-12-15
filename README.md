@@ -69,18 +69,19 @@ Get-Content .env | % { if ($_ -match '^(\w+)=(.+)$') { Set-Item "env:$($matches[
 | What | Command | Opens |
 |---|---|---|
 | Dagster UI (lineage graph, run assets, schedules) | `dagster dev -m trendscope.definitions` | http://localhost:3000 |
-| Run the whole pipeline from the terminal | `dagster asset materialize -m trendscope.definitions --select '*'` | |
-| Only ingest | `dagster asset materialize -m trendscope.definitions --select 'group:ingest'` | |
+| Run the whole pipeline from the terminal | `dagster job execute -m trendscope.definitions -j daily_refresh` | |
+| Only ingest (call the APIs) | `dagster job execute -m trendscope.definitions -j ingest_only` | |
+| dbt + ML on data you already have (no API calls) | `dagster job execute -m trendscope.definitions -j transform_and_score` | |
 | Only dbt models + tests | `cd dbt && dbt build` | |
-| Only the ML step (no API calls) | `dagster asset materialize -m trendscope.definitions --select 'group:ml'` | |
-| One source | `dagster asset materialize -m trendscope.definitions --select 'raw/hn_posts'` | |
+| Only the ML step | `dagster job execute -m trendscope.definitions -j score_only` | |
+| One asset, e.g. one source | `dagster asset materialize -m trendscope.definitions --select raw/hn_posts` | |
 | dbt docs + lineage | `cd dbt && dbt docs generate && dbt docs serve --port 8080` | http://localhost:8080 |
 | MLflow experiment tracking | `mlflow ui --backend-store-uri sqlite:///data/mlflow.db --port 5000` | http://localhost:5000 |
 | Streamlit dashboard | `streamlit run app/streamlit_app.py` | http://localhost:8501 |
 | Tests | `pytest -q` | |
 | Lint | `ruff check .` (auto-fix: `ruff check . --fix`) | |
 
-> **Windows quoting:** in PowerShell use double quotes for selections, e.g. `--select "group:ml"`. `--select "*"` works in both.
+> **Windows:** these commands work the same in PowerShell, cmd and bash. Avoid `*` in `--select` on Windows: Dagster's CLI expands it into file names even inside quotes, which gives "Got unexpected extra arguments". Use the named jobs above instead.
 
 Shortcuts:
 - **Makefile** (macOS/Linux, or Windows with Git Bash/WSL): `make setup`, `make dev`, `make run`, `make ml`, `make transform`, `make test`, `make lint`, `make mlflow`, `make dashboard`, `make dbt-docs`, `make demo`, `make up`.
@@ -95,7 +96,7 @@ macOS / Linux:
 export TRENDSCOPE_ROOT=/tmp/trendscope-demo TRENDSCOPE_DATA=/tmp/trendscope-demo/data
 python scripts/seed_demo.py
 (cd dbt && dbt parse --quiet)                # dbt bakes the data path into its manifest
-dagster asset materialize -m trendscope.definitions --select 'key:stg_* or key:int_* or key:fct_* or group:ml'
+dagster job execute -m trendscope.definitions -j transform_and_score
 streamlit run app/streamlit_app.py
 unset TRENDSCOPE_ROOT TRENDSCOPE_DATA && (cd dbt && dbt parse --quiet)   # back to real data
 ```
@@ -105,7 +106,7 @@ Windows (PowerShell):
 $env:TRENDSCOPE_ROOT="$env:TEMP\trendscope-demo"; $env:TRENDSCOPE_DATA="$env:TEMP\trendscope-demo\data"
 python scripts/seed_demo.py
 cd dbt; dbt parse --quiet; cd ..             # dbt bakes the data path into its manifest
-dagster asset materialize -m trendscope.definitions --select "key:stg_* or key:int_* or key:fct_* or group:ml"
+dagster job execute -m trendscope.definitions -j transform_and_score
 streamlit run app/streamlit_app.py
 Remove-Item env:TRENDSCOPE_ROOT, env:TRENDSCOPE_DATA; cd dbt; dbt parse --quiet; cd ..   # back to real data
 ```
@@ -130,18 +131,18 @@ docker compose down               # stop
 |---|---|---|
 | **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN and 90 days of Wikipedia. | `trendscope/ingest/`, `trendscope/definitions.py` |
 | **Land** | One small Parquet file per source per day under `data/raw/`, committed to git. | `trendscope/storage.py` |
-| **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams (a dbt **Python model**), computes each term's daily mentions per 1,000 posts, and unions everything into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
+| **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams (a dbt **Python model**), computes each term's daily mentions per 1,000 posts and how fast the YouTube Shorts mentioning it gain views (`int_youtube_term_velocity`, from daily view snapshots), and unions everything into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
 | **Score** | For each term and source: last 3 days vs the 28 before. **velocity** (log2 growth), **z-score** against the term's own noise, **acceleration**, **novelty**, plus an **Isolation Forest** outlier flag. These blend into an `emergence_score`, boosted when several sources agree. | `trendscope/ml/scoring.py` |
 | **Confirm** | Top discovered terms are checked on Google Trends (`gt_confirmed`). | `trendscope/ml/score.py` |
 | **Cluster** | Related terms (e.g. "labubu", "pop mart", "blind box") are grouped into topics: TF-IDF of the posts that mention each term → agglomerative clustering on cosine distance. | `trendscope/ml/clustering.py` |
 | **Track** | Each run logs parameters, metrics (series scored, anomaly rate, top score, topics) and the leaderboard to MLflow (`data/mlflow.db`). | `trendscope/ml/score.py` |
-| **Serve** | Marts exported to `data/marts/*.parquet` for Streamlit; Superset queries the DuckDB warehouse directly. | `app/streamlit_app.py`, `docker-compose.yml` |
+| **Serve** | Marts exported to `data/marts/*.parquet` for Streamlit (filter by category and source, per-term charts, example posts from each source, fastest-growing Shorts); Superset queries the DuckDB warehouse directly. | `app/streamlit_app.py`, `docker-compose.yml` |
 
 Change categories, subreddits, Bluesky queries, Wikipedia articles, Google Trends seeds or detection windows in **`config/sources.yaml`**.
 
 ## Deploy (all free)
 
-1. **Daily updates:** `.github/workflows/daily.yml` runs `dagster asset materialize` at 13:17 UTC every day and commits the new data. Run it any time from **Actions → daily-trend-run → Run workflow**.
+1. **Daily updates:** `.github/workflows/daily.yml` runs the `daily_refresh` job at 13:17 UTC every day and commits the new data. Run it any time from **Actions → daily-trend-run → Run workflow**.
 2. **Secrets:** add each one under **Settings → Secrets and variables → Actions → New repository secret** (see [Set up the API keys](#set-up-the-api-keys) below). Every source is optional and skipped if its key is missing.
 3. **Public dashboard:** at https://share.streamlit.io, deploy this repo with main file `app/streamlit_app.py`. It uses `app/requirements.txt` and re-reads the committed marts hourly.
 

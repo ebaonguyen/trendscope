@@ -49,7 +49,8 @@ def ensure_schemas() -> None:
 def _conform(dataset: str, df: pd.DataFrame) -> pd.DataFrame:
     schema = SCHEMAS[dataset]
     df = df.reindex(columns=schema.names)
-    return pa.Table.from_pandas(df, schema=schema, preserve_index=False).to_pandas()
+    # safe=False: APIs return nanosecond timestamps; microseconds are plenty.
+    return pa.Table.from_pandas(df, preserve_index=False).cast(schema, safe=False).to_pandas()
 
 
 def write_raw(dataset: str, df: pd.DataFrame, run_date: date | None = None) -> Path | None:

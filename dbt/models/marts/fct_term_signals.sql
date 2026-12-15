@@ -1,7 +1,14 @@
--- One tidy daily signal table for the ML step: text share (Reddit, HN, Bluesky)
--- plus Wikipedia pageviews and Google Trends interest, one row per date/source/category/term.
+-- One tidy daily signal table for the ML step, one row per date/source/category/term:
+--   text share of posts (Reddit, HN, Bluesky, YouTube), YouTube view velocity (log-scaled),
+--   Wikipedia pageviews and Google Trends interest.
 select signal_date, source, category, term, value, docs
 from {{ ref('int_term_daily') }}
+
+union all
+
+-- log scale so one viral Short doesn't drown out everything else
+select signal_date, source, category, term, ln(1 + views_per_day) as value, docs
+from {{ ref('int_youtube_term_velocity') }}
 
 union all
 

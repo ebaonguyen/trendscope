@@ -27,4 +27,4 @@ jobs:
         run: |
           python scripts/seed_demo.py
           (cd dbt && dbt parse --quiet)
-          dagster asset materialize -m trendscope.definitions --select 'key:stg_* or key:int_* or key:fct_* or group:ml'
+          dagster job execute -m trendscope.definitions -j transform_and_score
