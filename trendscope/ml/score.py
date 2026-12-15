@@ -12,14 +12,12 @@ import duckdb
 import pandas as pd
 
 from .. import storage
-from ..config import DATA_DIR, WAREHOUSE, categories, detection
+from ..config import CHART_SOURCES, DATA_DIR, WAREHOUSE, categories, detection
 from ..features import extract_terms
 from ..ingest import google_trends
 from . import clustering, quality, scoring
 
 log = logging.getLogger(__name__)
-CHART_SOURCES = {"apple_music", "apple_podcasts", "apple_apps", "anilist", "openlibrary", "google_trending",
-                 "tmdb", "trakt", "lastfm"}
 
 
 def _read(sql: str) -> pd.DataFrame:
@@ -65,11 +63,10 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
         if "min_level" in o and len(scores):
             scores = scores[~((scores["source"] == src) & (scores["recent_mean"] < o["min_level"]))]
     storage.write_mart("trend_scores", scores)
-    game_sources = {"steam_players", "steam_charts", "twitch_viewers"}
-    games = scores[scores["source"].isin(game_sources) & (scores["velocity"] > 0)] if len(scores) else scores
-    storage.write_mart("games_movers", games.head(40) if len(games) else pd.DataFrame())
-    media = scores[scores["source"].isin(CHART_SOURCES) & (scores["velocity"] > 0)] if len(scores) else scores
-    storage.write_mart("media_movers", media.head(60) if len(media) else pd.DataFrame())
+    for mart, sources, n in [("games_movers", {"steam_players", "steam_charts", "twitch_viewers"}, 40),
+                             ("media_movers", CHART_SOURCES, 60)]:
+        movers = scores[scores["source"].isin(sources) & (scores["velocity"] > 0)].head(n) if len(scores) else scores
+        storage.write_mart(mart, movers)
     return scores
 
 

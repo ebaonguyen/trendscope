@@ -25,6 +25,11 @@ USER_AGENT = os.environ.get(
 )
 
 
+# Sources from trendscope/ingest/charts.py (also listed in dbt/models/schema.yml's accepted_values test).
+CHART_SOURCES = ("tmdb", "trakt", "lastfm", "apple_music", "apple_podcasts", "apple_apps", "anilist", "openlibrary",
+                 "google_trending")
+
+
 @lru_cache
 def load_config() -> dict:
     with open(CONFIG_PATH) as f:

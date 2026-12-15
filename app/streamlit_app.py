@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from trendscope.config import MARTS_DIR  # noqa: E402
+from trendscope.config import CHART_SOURCES, MARTS_DIR  # noqa: E402
 
 st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
 
@@ -63,8 +63,7 @@ COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube":
                 "hackernews": "HN stories", "wikipedia": "Wikipedia pageview days", "wikipedia_top": "Wikipedia top-article rows",
                 "google_trends": "Google Trends points", "steam": "Steam game-days", "twitch": "Twitch game-days",
                 "youtube_view_snapshots": "YouTube view snapshots",
-                **{s: f"{SOURCE_LABELS[s]} chart rows" for s in ("tmdb", "trakt", "lastfm", "apple_music", "apple_podcasts",
-                                                                  "apple_apps", "anilist", "openlibrary", "google_trending")}}
+                **{s: f"{SOURCE_LABELS[s]} chart rows" for s in CHART_SOURCES}}
 if not counts.empty:
     live = counts[counts["rows"] > 0].sort_values("rows", ascending=False)
     warming = set(status.loc[status["status"] != "active", "source"]) if not status.empty else set()
@@ -94,8 +93,7 @@ _waiting = [x for x in picked_sources if x not in scored_sources]
 if _waiting:
     _tab_for = {"youtube": "YouTube Shorts", "youtube_views": "YouTube Shorts", "steam_players": "Games",
                 "steam_charts": "Games", "twitch_viewers": "Games", "wikipedia": "Wikipedia",
-                **{s: "Media & charts" for s in ("tmdb", "trakt", "lastfm", "apple_music", "apple_podcasts",
-                                                 "apple_apps", "anilist", "openlibrary", "google_trending")}}
+                **dict.fromkeys(CHART_SOURCES, "Media & charts")}
     st.info("No leaderboard terms yet from: " + "; ".join(
         f"{SOURCE_LABELS.get(x, x)}: {_status.get(x, 'no rising terms today')}"
         + (f", see the {_tab_for[x]} tab" if x in _tab_for else "") for x in _waiting))

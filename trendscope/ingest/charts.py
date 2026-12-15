@@ -24,14 +24,13 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from ..config import load_config
-from .http import _session, get_json
+from .http import fetch, get_json
 
 log = logging.getLogger(__name__)
 MEDIA = "media_entertainment"
 
 
-def _cfg() -> dict:
-    return {"size": 50, "country": "us", "lastfm_country": "united states", **load_config().get("charts", {})}
+KEYS = {"tmdb": "TMDB_API_KEY", "trakt": "TRAKT_CLIENT_ID", "lastfm": "LASTFM_API_KEY"}  # collector -> env var
 
 
 def _row(source, chart, rank, title, creator=None, value=None, url=None, image=None, category=MEDIA):
@@ -54,7 +53,7 @@ def apple(c: dict) -> list[dict]:
 def anilist(c: dict) -> list[dict]:
     query = """query ($n: Int) { Page(perPage: $n) { media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
                title { english romaji } trending siteUrl coverImage { medium } } } }"""
-    data = get_json("https://graphql.anilist.co", json={"query": query, "variables": {"n": min(c["size"], 50)}})
+    data = get_json("https://graphql.anilist.co", method="POST", json={"query": query, "variables": {"n": min(c["size"], 50)}})
     media = ((data or {}).get("data") or {}).get("Page", {}).get("media", [])
     return [_row("anilist", "anime", i, m["title"]["english"] or m["title"]["romaji"], None, m.get("trending"),
                  m.get("siteUrl"), (m.get("coverImage") or {}).get("medium")) for i, m in enumerate(media, start=1)]
@@ -65,12 +64,13 @@ def openlibrary(c: dict) -> list[dict]:
     return [_row("openlibrary", "books", i, w["title"], ", ".join(w.get("author_name", [])[:2]) or None, None,
                  f"https://openlibrary.org{w['key']}",
                  f"https://covers.openlibrary.org/b/id/{w['cover_i']}-M.jpg" if w.get("cover_i") else None)
-            for i, w in enumerate(works[: c["size"]], start=1)]
+            for i, w in enumerate(works, start=1)]
 
 
 def google_trending(c: dict) -> list[dict]:
-    resp = _session.get("https://trends.google.com/trending/rss", params={"geo": c["country"].upper()}, timeout=30)
-    resp.raise_for_status()
+    resp = fetch("https://trends.google.com/trending/rss", params={"geo": c["country"].upper()})
+    if resp is None:
+        return []
     ns = {"ht": "https://trends.google.com/trending/rss"}
     rows = []
     for i, item in enumerate(ET.fromstring(resp.content).iter("item"), start=1):
@@ -82,10 +82,7 @@ def google_trending(c: dict) -> list[dict]:
 
 
 def tmdb(c: dict) -> list[dict]:
-    key = os.environ.get("TMDB_API_KEY")
-    if not key:
-        log.warning("charts: TMDB_API_KEY not set, skipping TMDB")
-        return []
+    key = os.environ["TMDB_API_KEY"]
     rows = []
     for kind in ("movie", "tv"):
         data = get_json(f"https://api.themoviedb.org/3/trending/{kind}/day", params={"api_key": key}) or {}
@@ -97,10 +94,7 @@ def tmdb(c: dict) -> list[dict]:
 
 
 def trakt(c: dict) -> list[dict]:
-    key = os.environ.get("TRAKT_CLIENT_ID")
-    if not key:
-        log.warning("charts: TRAKT_CLIENT_ID not set, skipping Trakt")
-        return []
+    key = os.environ["TRAKT_CLIENT_ID"]
     headers = {"trakt-api-key": key, "trakt-api-version": "2", "Content-Type": "application/json"}
     rows = []
     for kind, field in (("movies", "movie"), ("shows", "show")):
@@ -113,10 +107,7 @@ def trakt(c: dict) -> list[dict]:
 
 
 def lastfm(c: dict) -> list[dict]:
-    key = os.environ.get("LASTFM_API_KEY")
-    if not key:
-        log.warning("charts: LASTFM_API_KEY not set, skipping Last.fm")
-        return []
+    key = os.environ["LASTFM_API_KEY"]
     api = "https://ws.audioscrobbler.com/2.0/"
     base = {"api_key": key, "format": "json", "limit": c["size"]}
     tracks = (get_json(api, params={**base, "method": "geo.gettoptracks", "country": c["lastfm_country"]})
@@ -131,8 +122,11 @@ COLLECTORS = [apple, anilist, openlibrary, google_trending, tmdb, trakt, lastfm]
 
 
 def ingest() -> pd.DataFrame:
-    c, rows = _cfg(), []
+    c, rows = load_config()["charts"], []
     for collect in COLLECTORS:  # each is best-effort, so one outage doesn't drop the rest
+        if (env := KEYS.get(collect.__name__)) and not os.environ.get(env):
+            log.warning("charts: %s not set, skipping %s", env, collect.__name__)
+            continue
         try:
             got = collect(c)
             rows += got
@@ -140,5 +134,4 @@ def ingest() -> pd.DataFrame:
         except Exception as e:  # noqa: BLE001
             log.warning("charts: %s failed, skipping: %s", collect.__name__, e)
     now = datetime.now(UTC)
-    df = pd.DataFrame(rows)
-    return df[df["title"].notna()].assign(date=now.date(), fetched_at=now) if len(df) else df
+    return pd.DataFrame(rows).assign(date=now.date(), fetched_at=now) if rows else pd.DataFrame()

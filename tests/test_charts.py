@@ -2,9 +2,9 @@ from trendscope.ingest import charts
 
 
 def test_charts_keep_keyless_sources_and_skip_missing_keys(monkeypatch):
-    for k in ("TMDB_API_KEY", "TRAKT_CLIENT_ID", "LASTFM_API_KEY"):
-        monkeypatch.delenv(k, raising=False)
-    monkeypatch.setattr(charts, "load_config", lambda: {})
+    for env in charts.KEYS.values():
+        monkeypatch.delenv(env, raising=False)
+    monkeypatch.setattr(charts, "load_config", lambda: {"charts": {"size": 50, "country": "us"}})
 
     def fake_get_json(url, params=None, json=None, **_):
         if "apple.com" in url:
@@ -34,10 +34,7 @@ def test_google_trending_parses_rss(monkeypatch):
     class Resp:
         content = xml
 
-        def raise_for_status(self):
-            pass
-
-    monkeypatch.setattr(charts._session, "get", lambda *a, **k: Resp())
+    monkeypatch.setattr(charts, "fetch", lambda *a, **k: Resp())
     rows = charts.google_trending({"country": "us"})
     assert rows[0]["title"] == "dubai chocolate" and rows[0]["value"] == 2000.0
     assert rows[1]["value"] is None and rows[0]["category"] == "search_trends"

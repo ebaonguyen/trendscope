@@ -194,7 +194,7 @@ Apple Music/Podcasts/App Store charts, AniList trending anime, Open Library tren
 1. Sign in at https://www.last.fm, then go to https://www.last.fm/api/account/create.
 2. Application name: `trendscope`, leave callback empty. Submit and copy the **API key** into `LASTFM_API_KEY`.
 
-Each run makes about 12 chart calls in total. Chart size and country are under `charts` in `config/sources.yaml`.
+Each run makes about 13 chart calls in total. Chart size and country are under `charts` in `config/sources.yaml`.
 
 ### Add them to GitHub
 Repo → **Settings → Secrets and variables → Actions → New repository secret**, once per name: `BSKY_HANDLE`, `BSKY_APP_PASSWORD`, `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `TMDB_API_KEY`, `TRAKT_CLIENT_ID`, `LASTFM_API_KEY`. Then **Actions → daily-trend-run → Run workflow** to pull data right away.
