@@ -1,10 +1,21 @@
-"""Text features: what counts as a 'term' in a post. Used by dbt (int_post_terms) and the ML step."""
+"""Text features: what counts as a 'term' in a post. Used by dbt (int_post_terms) and the ML step.
+
+Every post gives unigrams + bigrams of its non-stopword tokens. Two extras catch catchphrases
+and video formats ("in this town", "6 7"), which are mostly stopwords or numbers:
+
+* allowlist   phrases in config/phrases.txt are always kept as terms when a post contains them
+* phrase mode for categories with `phrases: true` in config/sources.yaml, 3-4 word n-grams
+              (stopwords included) and short "quoted phrases" become terms too
+"""
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from itertools import pairwise
 
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+
+from .config import ROOT, categories
 
 TOKEN = re.compile(r"[a-z0-9][a-z0-9'+&.-]*[a-z0-9+]|[a-z0-9]")
 
@@ -32,7 +43,77 @@ def tokenize(text: str) -> list[str]:
     return [t for t in toks if len(t) > 2 and t not in STOP and "." not in t and any(c.isalpha() for c in t)]
 
 
-def extract_terms(text: str) -> set[str]:
-    """Unigrams + adjacent bigrams of non-stopword tokens, once per document."""
+def raw_tokens(text: str) -> list[str]:
+    """Every token, stopwords and numbers included (for phrases like "in this town" or "6 7")."""
+    return [t for t in (t.strip(".'-") for t in TOKEN.findall(text.lower())) if t]
+
+
+# Phrases never span these: tag lists ("a | b"), hashtags, punctuation, quotes, " - ".
+SEGMENT = re.compile(r"[|#\n,;:!?()\[\]/\"“”…]+|\s-\s")
+QUOTED = re.compile(r"[\"“]([^\"“”]{3,80})[\"”]")
+NGRAM_SIZES = (3, 4)
+MAX_QUOTED_WORDS = 6
+
+
+def _phrase_ok(words: list[str]) -> bool:
+    """At least one real word (not a stopword, has a letter, 3+ chars), and no links."""
+    return (any(w not in STOP and len(w) > 2 and any(c.isalpha() for c in w) for w in words)
+            and not any(w in {"https", "http", "www"} or "." in w for w in words))
+
+
+def ngram_phrases(text: str) -> set[str]:
+    out = set()
+    for seg in SEGMENT.split(text):
+        toks = raw_tokens(seg)
+        for n in NGRAM_SIZES:
+            for i in range(len(toks) - n + 1):
+                words = toks[i:i + n]
+                if len(set(words)) > 1 and _phrase_ok(words):
+                    out.add(" ".join(words))
+    return out
+
+
+def quoted_phrases(text: str) -> set[str]:
+    out = set()
+    for q in QUOTED.findall(text):
+        words = raw_tokens(q)
+        if 2 <= len(words) <= MAX_QUOTED_WORDS and _phrase_ok(words):
+            out.add(" ".join(words))
+    return out
+
+
+@lru_cache
+def allowlist() -> frozenset[str]:
+    """config/phrases.txt: catchphrases to keep even though they're stopwords, numbers or common words."""
+    path = ROOT / "config" / "phrases.txt"
+    if not path.exists():
+        return frozenset()
+    lines = (ln.split("#", 1)[0] for ln in path.read_text().splitlines())
+    return frozenset(p for p in (" ".join(raw_tokens(ln)) for ln in lines) if p)
+
+
+@lru_cache
+def phrase_categories() -> frozenset[str]:
+    """Categories with `phrases: true` in config/sources.yaml."""
+    return frozenset(c for c, cfg in categories().items() if cfg.get("phrases"))
+
+
+def allowlisted_phrases(text: str) -> set[str]:
+    allow = allowlist()
+    if not allow:
+        return set()
+    padded = f" {' '.join(raw_tokens(text))} "
+    return {p for p in allow if f" {p} " in padded}
+
+
+def extract_terms(text: str, phrases: bool = False) -> set[str]:
+    """Unigrams + adjacent bigrams of non-stopword tokens, once per document.
+
+    Allowlisted phrases are always added. With phrases=True, 3-4 word n-grams and
+    quoted phrases are added as well.
+    """
     toks = tokenize(text)
-    return set(toks) | {f"{a} {b}" for a, b in pairwise(toks) if a != b}
+    out = set(toks) | {f"{a} {b}" for a, b in pairwise(toks) if a != b} | allowlisted_phrases(text)
+    if phrases:
+        out |= ngram_phrases(text) | quoted_phrases(text)
+    return out

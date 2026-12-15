@@ -20,9 +20,9 @@ from . import clustering, quality, scoring
 log = logging.getLogger(__name__)
 
 
-def _read(sql: str) -> pd.DataFrame:
+def _read(sql: str, params: list | None = None) -> pd.DataFrame:
     with duckdb.connect(str(WAREHOUSE), read_only=True) as con:
-        return con.execute(sql).df()
+        return con.execute(sql, params).df()
 
 
 def load_signals() -> pd.DataFrame:
@@ -32,8 +32,8 @@ def load_signals() -> pd.DataFrame:
 
 
 def load_posts(since: date) -> pd.DataFrame:
-    df = _read(f"""select post_id as id, source, channel, post_date as date, title, text, score, url
-                   from stg_posts where post_date >= date '{since.isoformat()}'""")
+    df = _read("""select post_id as id, source, channel, post_date as date, title, text, score, url
+                  from stg_posts where post_date >= ?""", [since])
     df["date"] = pd.to_datetime(df["date"]).dt.date
     return df
 
@@ -57,34 +57,38 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
         parts.append(scoring.score_series(ts[ts["source"] == src], as_of, overrides[src]["recent_days"],
                                           cfg["baseline_days"]))
     parts.append(scoring.score_series(ts[~ts["source"].isin(special)], as_of, cfg["recent_days"], cfg["baseline_days"]))
-    scores = pd.concat([p for p in parts if not p.empty], ignore_index=True) if any(len(p) for p in parts) \
-        else pd.DataFrame()
+    scores = pd.concat([p for p in parts if not p.empty] or [pd.DataFrame()], ignore_index=True)
+    if scores.empty:
+        storage.write_mart("trend_scores", scores)
+        storage.write_mart("games_movers", scores)
+        return scores
     for src, o in overrides.items():  # too little interest to trust the movement
-        if "min_level" in o and len(scores):
+        if "min_level" in o:
             scores = scores[~((scores["source"] == src) & (scores["recent_mean"] < o["min_level"]))]
     storage.write_mart("trend_scores", scores)
-    for mart, sources, n in [("games_movers", {"steam_players", "steam_charts", "twitch_viewers"}, 40),
+    for mart, sources, n in [("games_movers", {"steam_players", "steam_charts", "twitch_viewers", "roblox_players"}, 40),
                              ("media_movers", CHART_SOURCES, 60)]:
         movers = scores[scores["source"].isin(sources) & (scores["velocity"] > 0)].head(n) if len(scores) else scores
         storage.write_mart(mart, movers)
     return scores
 
 
-def build_leaderboard(scores: pd.DataFrame, confirm: bool = True) -> pd.DataFrame:
+def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
     cfg = detection()
     if scores.empty:
         return pd.DataFrame()
     as_of = scores["as_of"].iloc[0]
     board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
     board["gt_confirmed"] = pd.NA
-    if confirm and cfg.get("confirm_with_google_trends") and not board.empty:
+    if cfg.get("confirm_with_google_trends") and not board.empty:
         board = _confirm_with_google_trends(board, as_of, cfg)
     posts = load_posts(as_of - timedelta(days=cfg["recent_days"] + 3))
-    board = clustering.cluster_terms(board, posts)
+    hits = _posts_per_term(board, posts)
+    board = clustering.cluster_terms(board, posts, hits)
     board["as_of"] = as_of
 
     storage.write_mart("leaderboard", board)
-    storage.write_mart("sample_posts", _sample_posts(board, posts))
+    storage.write_mart("sample_posts", _sample_posts(board, posts, hits))
     storage.write_mart("timeseries", _timeseries_for(board, as_of))
     _append_history(board)
     _log_mlflow(board, scores, cfg)
@@ -111,20 +115,25 @@ def youtube_top_shorts(top_k: int = 30) -> pd.DataFrame:
     return df
 
 
+# Dashboard label -> (staging table, date column) for the "Data sources" panel. stg_posts is split by source.
+COUNT_TABLES = {
+    "wikipedia": ("stg_wiki_pageviews", "signal_date"), "wikipedia_top": ("stg_wiki_top", "signal_date"),
+    "google_trends": ("stg_gtrends", "signal_date"), "steam": ("stg_steam_players", "signal_date"),
+    "twitch": ("stg_twitch_games", "signal_date"), "roblox": ("stg_roblox_games", "signal_date"),
+    "imgflip": ("stg_imgflip_templates", "signal_date"), "mastodon": ("stg_mastodon_tags", "signal_date"),
+    "youtube_view_snapshots": ("stg_yt_video_stats", "snapshot_date"),
+}
+
+
 def source_counts() -> pd.DataFrame:
     """Rows collected per source, so the dashboard shows every source working, even while warming up."""
-    df = _read("""
-        select source, count(*) as rows, count(distinct post_date) as days, max(post_date) as latest
-        from stg_posts group by all
-        union all select 'wikipedia', count(*), count(distinct signal_date), max(signal_date) from stg_wiki_pageviews
-        union all select 'wikipedia_top', count(*), count(distinct signal_date), max(signal_date) from stg_wiki_top
-        union all select 'google_trends', count(*), count(distinct signal_date), max(signal_date) from stg_gtrends
-        union all select 'steam', count(*), count(distinct signal_date), max(signal_date) from stg_steam_players
-        union all select 'twitch', count(*), count(distinct signal_date), max(signal_date) from stg_twitch_games
-        union all select 'youtube_view_snapshots', count(*), count(distinct snapshot_date), max(snapshot_date)
-        from stg_yt_video_stats
-        union all select source, count(*), count(distinct signal_date), max(signal_date) from stg_charts group by all
-    """)
+    df = _read(" union all ".join(
+        ["select source, count(*) as rows, count(distinct post_date) as days, max(post_date) as latest "
+         "from stg_posts group by all"]
+        + [f"select '{label}', count(*), count(distinct {col}), max({col}) from {table}"
+           for label, (table, col) in COUNT_TABLES.items()]
+        # chart sources share one table, so count them per source
+        + ["select source, count(*), count(distinct signal_date), max(signal_date) from stg_charts group by all"]))
     storage.write_mart("source_counts", df)
     return df
 
@@ -162,6 +171,72 @@ def games_now(top_k: int = 25) -> pd.DataFrame:
     return df
 
 
+def memes_now(top_k: int = 30) -> pd.DataFrame:
+    """Latest Imgflip templates, Mastodon hashtags and Roblox games, with their change over the last week.
+
+    Shown on the dashboard from the first run, while these sources warm up for scoring.
+      imgflip    rank today, places climbed since the oldest snapshot of the last 7 days (null = new)
+      mastodon   accounts on the latest complete day vs the average of the 6 days before
+      roblox     live players today vs the oldest snapshot of the last 7 days
+    """
+    df = _read(f"""
+        with img as (
+            select *, max(signal_date) over () as latest from stg_imgflip_templates
+        ),
+        img_prev as (
+            select template_id, rank as prev_rank from img
+            where signal_date = (select min(signal_date) from img where signal_date >= latest - 7)
+              and signal_date < latest
+        ),
+        imgflip as (
+            select 'imgflip' as source, i.template as item, i.rank, i.captions::double as value,
+                   (p.prev_rank - i.rank)::double as change, i.url
+            from img i left join img_prev p using (template_id)
+            where i.signal_date = i.latest
+            order by i.rank limit {top_k}
+        ),
+        tags as (
+            -- today's row is still filling up, so use the latest complete day
+            select * from stg_mastodon_tags
+            where signal_date < (select max(signal_date) from stg_mastodon_tags)
+        ),
+        mastodon as (
+            select 'mastodon' as source, '#' || t.tag as item,
+                   row_number() over (order by t.accounts desc) as rank,
+                   t.accounts::double as value,
+                   t.accounts / nullif(avg(b.accounts), 0) - 1 as change,
+                   'https://mastodon.social/tags/' || t.tag as url
+            from tags t
+            left join tags b on b.tag = t.tag and b.signal_date between t.signal_date - 6 and t.signal_date - 1
+            where t.signal_date = (select max(signal_date) from tags)
+            group by t.tag, t.accounts
+            order by t.accounts desc limit {top_k}
+        ),
+        rbx as (
+            select *, max(signal_date) over () as latest from stg_roblox_games
+        ),
+        rbx_prev as (
+            select universe_id, players as prev_players from rbx
+            where signal_date = (select min(signal_date) from rbx where signal_date >= latest - 7)
+              and signal_date < latest
+        ),
+        roblox as (
+            select 'roblox' as source, r.game as item,
+                   row_number() over (order by r.players desc) as rank, r.players::double as value,
+                   r.players / nullif(p.prev_players, 0) - 1 as change,
+                   'https://www.roblox.com/games/start?universeId=' || r.universe_id as url
+            from rbx r left join rbx_prev p using (universe_id)
+            where r.signal_date = r.latest
+            order by r.players desc limit {top_k}
+        )
+        select * from imgflip union all by name
+        select * from mastodon union all by name
+        select * from roblox
+    """)
+    storage.write_mart("memes_now", df)
+    return df
+
+
 def charts_now(per_chart: int = 20) -> pd.DataFrame:
     """Latest day's top items of every chart, so media trends show before scoring warms up."""
     df = _read(f"""select source, chart, category, rank, title, creator, value, url, image_url
@@ -185,34 +260,42 @@ def _confirm_with_google_trends(board, as_of, cfg):
     extra["fetched_at"] = datetime.now(UTC)
     storage.write_raw("gtrends_confirm", extra)  # audit trail only; never fed back in as a signal
     extra["date"] = pd.to_datetime(extra["date"]).dt.date
-    gt = scoring.score_series(extra, as_of, 7, cfg["baseline_days"])  # GT is noisier day to day
+    gt_days = cfg.get("source_overrides", {}).get("google_trends", {}).get("recent_days", 7)  # GT is noisier
+    gt = scoring.score_series(extra, as_of, gt_days, cfg["baseline_days"])
     if not gt.empty:
-        board["gt_confirmed"] = board["term"].map(gt.set_index("term")["zscore"] > 1.5).astype("boolean")
+        min_z = cfg.get("leaderboard", {}).get("min_zscore", 1.5)
+        board["gt_confirmed"] = board["term"].map(gt.set_index("term")["zscore"] > min_z).astype("boolean")
     return board
 
 
 def _timeseries_for(board, as_of, days=90):
     if board.empty:
         return pd.DataFrame(columns=["date", "source", "term", "value", "docs"])
-    terms = ", ".join("'" + t.replace("'", "''") + "'" for t in board["term"])
-    df = _read(f"""select signal_date as date, source, term, sum(value) as value, sum(docs) as docs
-                   from fct_term_signals
-                   where term in ({terms}) and signal_date >= date '{(as_of - timedelta(days=days)).isoformat()}'
-                   group by all order by date""")
+    df = _read("""select signal_date as date, source, term, sum(value) as value, sum(docs) as docs
+                  from fct_term_signals
+                  where list_contains(?, term) and signal_date >= ?
+                  group by all order by date""", [list(board["term"]), as_of - timedelta(days=days)])
     df["date"] = pd.to_datetime(df["date"]).dt.date
     return df
 
 
-def _sample_posts(board, posts, per_source=2, per_term=6):
+def _posts_per_term(board, posts) -> dict[str, list]:
+    """Index labels of the posts mentioning each leaderboard term (tokenizes each post once)."""
+    wanted, out = set(board["term"]), {t: [] for t in board["term"]}
+    for i, text in posts["text"].items():
+        for t in extract_terms(text, phrases=True) & wanted:
+            out[t].append(i)
+    return out
+
+
+def _sample_posts(board, posts, hits, per_source=2, per_term=6):
     """Top posts per term, a couple from each source (YouTube views would otherwise outrank every like count)."""
     cols = ["term", "title", "url", "score", "source", "channel", "date"]
     if board.empty or posts.empty:
         return pd.DataFrame(columns=cols)
-    post_terms = posts["text"].map(extract_terms)
     rows = []
     for term in board["term"]:
-        hits = posts[post_terms.map(lambda ts, t=term: t in ts)]
-        top = (hits.sort_values("score", ascending=False).groupby("source").head(per_source)
+        top = (posts.loc[hits[term]].sort_values("score", ascending=False).groupby("source").head(per_source)
                .sort_values("score", ascending=False).head(per_term))
         rows.append(top.assign(term=term)[cols])
     return pd.concat(rows, ignore_index=True)
@@ -252,7 +335,8 @@ def _log_run(mlflow, board, scores, cfg):
     mlflow.set_experiment(name)
     with mlflow.start_run(run_name=f"daily-{board['as_of'].iloc[0] if not board.empty else 'empty'}"):
         mlflow.log_params({k: cfg[k] for k in ("recent_days", "baseline_days", "min_recent_docs", "top_k")})
-        mlflow.log_params({"weights": "z=.45,velocity=.35,accel=.10,anomaly=.10", "iforest_contamination": 0.05})
+        mlflow.log_params({"weights": ",".join(f"{k}={v}" for k, v in scoring.WEIGHTS.items()),
+                           "iforest_contamination": scoring.IFOREST_CONTAMINATION})
         mlflow.log_metrics({
             "series_scored": len(scores),
             "leaderboard_size": len(board),

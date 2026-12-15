@@ -13,6 +13,10 @@ Applied to all categories and sources (Reddit, Bluesky, YouTube, HN, Wikipedia, 
                   category than on average (drops generic words and off-topic keyword hits)
 6. Support        a minimum number of distinct accounts (min_recent_docs) is applied later
                   in scoring.score_series
+
+Phrases in config/phrases.txt (catchphrases like "in this town" or "6 7") skip filters 2-4,
+since they're made of stopwords, numbers or everyday words on purpose. They still need to
+pass the specificity and support checks.
 """
 from __future__ import annotations
 
@@ -22,6 +26,7 @@ from functools import lru_cache
 import pandas as pd
 
 from ..config import ROOT, categories
+from ..features import allowlist
 
 QUERY_SOURCES = {"bluesky", "youtube", "youtube_views"}
 MIN_HISTORY_DAYS = 10
@@ -64,7 +69,7 @@ def is_common_word(term: str) -> bool:
     return zipf_frequency(term, "en") >= COMMON_ZIPF
 
 
-def source_status(sig: pd.DataFrame, as_of: date) -> pd.DataFrame:
+def source_status(sig: pd.DataFrame) -> pd.DataFrame:
     """A day only counts if the source collected at least a quarter of its typical busy day."""
     cols = ["source", "first_date", "days_of_history", "status"]
     if sig.empty:
@@ -98,10 +103,15 @@ def category_specific(sig: pd.DataFrame, as_of: date, recent_days: int) -> pd.Da
 
 def clean_signals(sig: pd.DataFrame, as_of: date, recent_days: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Returns (cleaned signals, source status)."""
-    status = source_status(sig, as_of)
+    status = source_status(sig)
     sig = sig[sig["source"].isin(set(status.loc[status["status"] == "active", "source"]))]
-    block, qt = blocklist(), query_terms()
-    sig = sig[~sig["term"].map(lambda t: _covered(t, block))]
-    sig = sig[~(sig["source"].isin(QUERY_SOURCES) & sig["term"].map(lambda t: _covered(t, qt)))]
-    sig = sig[~(sig["docs"].notna() & sig["term"].map(is_common_word))]
+    # Check each distinct term once, then mask every row of its history.
+    terms, block, qt = sig["term"].unique(), blocklist(), query_terms()
+    blocked = {t for t in terms if _covered(t, block)}
+    searched = {t for t in terms if _covered(t, qt)}
+    common = {t for t in terms if is_common_word(t)}
+    term = sig["term"]
+    noise = (term.isin(blocked) | (sig["source"].isin(QUERY_SOURCES) & term.isin(searched))
+             | (sig["docs"].notna() & term.isin(common)))
+    sig = sig[term.isin(allowlist()) | ~noise]
     return category_specific(sig, as_of, recent_days), status

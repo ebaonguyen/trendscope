@@ -20,6 +20,8 @@ import pandas as pd
 from sklearn.ensemble import IsolationForest
 
 EPS = 1.0
+WEIGHTS = {"z": 0.45, "velocity": 0.35, "accel": 0.10, "anomaly": 0.10}  # emergence_score blend
+IFOREST_CONTAMINATION = 0.05
 
 
 def _dense(df: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
@@ -49,8 +51,8 @@ def score_series(
         return pd.DataFrame()
 
     grid = _dense(window, base_start, as_of)
-    recent = grid.loc[[d for d in grid.index if d >= recent_start]]
-    base = grid.loc[[d for d in grid.index if d < recent_start]]
+    is_recent = grid.index >= recent_start
+    recent, base = grid.loc[is_recent], grid.loc[~is_recent]
 
     r_mean, b_mean = recent.mean(), base.mean()
     # Floor each series' std (at 0.5, or 5% of its own baseline level) so a flat or
@@ -95,7 +97,7 @@ def _isolation_flags(df: pd.DataFrame) -> pd.Series:
     ).replace([np.inf, -np.inf], 0).fillna(0)
     if len(feats) < 20:
         return pd.Series(False, index=df.index)
-    iso = IsolationForest(n_estimators=200, contamination=0.05, random_state=42)
+    iso = IsolationForest(n_estimators=200, contamination=IFOREST_CONTAMINATION, random_state=42)
     is_outlier = iso.fit_predict(feats) == -1
     # Only upward outliers count as emerging; a crash is also an outlier.
     return pd.Series(is_outlier & (df["velocity"] > 0).values, index=df.index)
@@ -107,7 +109,8 @@ def _emergence(df: pd.DataFrame) -> pd.Series:
     a = (df["accel"] > 0).astype(float)
     support = np.log1p(df["recent_docs"].fillna(df["recent_mean"]))
     support = support / support.max() if support.max() > 0 else support
-    base = 0.45 * z + 0.35 * v + 0.10 * a + 0.10 * df["anomaly"].astype(float)
+    w = WEIGHTS
+    base = w["z"] * z + w["velocity"] * v + w["accel"] * a + w["anomaly"] * df["anomaly"].astype(float)
     return (100 * base * (0.5 + 0.5 * support) * np.where(df["is_new"], 1.15, 1.0)).round(2)
 
 

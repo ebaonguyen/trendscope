@@ -44,6 +44,15 @@ SCHEMAS: dict[str, pa.Schema] = {
                          ("source", pa.string()), ("chart", pa.string()), ("category", pa.string()),
                          ("rank", pa.int64()), ("title", pa.string()), ("creator", pa.string()),
                          ("value", pa.float64()), ("url", pa.string()), ("image_url", pa.string())]),
+    "imgflip_templates": pa.schema([("date", pa.date32()), ("fetched_at", pa.timestamp("us", tz="UTC")),
+                                    ("template_id", pa.string()), ("name", pa.string()), ("rank", pa.int64()),
+                                    ("captions", pa.int64()), ("url", pa.string())]),
+    "mastodon_tags": pa.schema([("date", pa.date32()), ("fetched_at", pa.timestamp("us", tz="UTC")),
+                                ("instance", pa.string()), ("tag", pa.string()), ("uses", pa.int64()),
+                                ("accounts", pa.int64())]),
+    "roblox_games": pa.schema([("date", pa.date32()), ("fetched_at", pa.timestamp("us", tz="UTC")),
+                               ("universe_id", pa.int64()), ("name", pa.string()), ("players", pa.int64()),
+                               ("chart", pa.string()), ("rank", pa.int64())]),
     "wiki_pageviews": pa.schema(_SIGNAL),
     "wiki_top": pa.schema([("date", pa.date32()), ("article", pa.string()),
                            ("views", pa.int64()), ("rank", pa.int64())]),
@@ -52,6 +61,11 @@ SCHEMAS: dict[str, pa.Schema] = {
     # `gtrends` so a check can never turn into a second source "agreeing" with itself.
     "gtrends_confirm": pa.schema(_SIGNAL + [("fetched_at", pa.timestamp("us", tz="UTC"))]),
 }
+
+
+def posts_frame(rows: list[dict]) -> pd.DataFrame:
+    """Post rows from any discovery source as a DataFrame, one row per id (columns always present)."""
+    return pd.DataFrame(rows, columns=_POST.names).drop_duplicates("id")
 
 
 def ensure_schemas() -> None:
