@@ -59,13 +59,13 @@ def ingest(limit: int = 100, backfill_days: int = 0) -> pd.DataFrame:
         for p in (data or {}).get("posts", []):
             rec = p.get("record", {})
             rkey = p["uri"].rsplit("/", 1)[-1]
+            created = pd.to_datetime(rec.get("createdAt") or p.get("indexedAt"), utc=True, errors="coerce")
             rows.append({
                 "id": f"bsky_{p['cid']}",
                 "source": "bluesky",
                 "category": category,
                 "channel": q,
-                "created_at": pd.to_datetime(rec.get("createdAt") or p.get("indexedAt"), utc=True,
-                                             errors="coerce") or datetime.now(UTC),
+                "created_at": created if pd.notna(created) else datetime.now(UTC),  # NaT is truthy, so no `or`
                 "title": (rec.get("text") or "")[:300],
                 "body": "",
                 "score": int(p.get("likeCount", 0)) + int(p.get("repostCount", 0)),
