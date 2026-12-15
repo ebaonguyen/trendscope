@@ -12,10 +12,10 @@ _session = requests.Session()
 _session.headers["User-Agent"] = USER_AGENT
 
 
-def get_json(url: str, *, params=None, headers=None, retries: int = 3, pause: float = 1.0):
-    """GET with polite retries and backoff on 429/5xx. Returns None on 404/403."""
+def get_json(url: str, *, params=None, headers=None, json=None, retries: int = 3, pause: float = 1.0):
+    """GET (or POST when `json` is given) with polite retries and backoff on 429/5xx. Returns None on 404/403."""
     for attempt in range(retries):
-        resp = _session.get(url, params=params, headers=headers, timeout=30)
+        resp = _session.request("POST" if json else "GET", url, params=params, headers=headers, json=json, timeout=30)
         if resp.status_code in (403, 404):
             log.warning("%s -> %s, skipping", url, resp.status_code)
             return None

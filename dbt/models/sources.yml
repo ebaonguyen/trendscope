@@ -24,6 +24,8 @@ sources:
         description: Cache of Steam app id -> name.
       - name: twitch_games
         description: Twitch top games with summed viewers across their top 100 streams.
+      - name: charts
+        description: Daily media, app and search charts (Apple, AniList, Open Library, Google Trending, TMDB, Trakt, Last.fm).
       - name: wiki_pageviews
         description: Daily Wikipedia pageviews for watchlist articles. Overlapping windows across runs.
       - name: wiki_top

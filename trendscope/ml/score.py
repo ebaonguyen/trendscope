@@ -18,6 +18,8 @@ from ..ingest import google_trends
 from . import clustering, quality, scoring
 
 log = logging.getLogger(__name__)
+CHART_SOURCES = {"apple_music", "apple_podcasts", "apple_apps", "anilist", "openlibrary", "google_trending",
+                 "tmdb", "trakt", "lastfm"}
 
 
 def _read(sql: str) -> pd.DataFrame:
@@ -66,6 +68,8 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
     game_sources = {"steam_players", "steam_charts", "twitch_viewers"}
     games = scores[scores["source"].isin(game_sources) & (scores["velocity"] > 0)] if len(scores) else scores
     storage.write_mart("games_movers", games.head(40) if len(games) else pd.DataFrame())
+    media = scores[scores["source"].isin(CHART_SOURCES) & (scores["velocity"] > 0)] if len(scores) else scores
+    storage.write_mart("media_movers", media.head(60) if len(media) else pd.DataFrame())
     return scores
 
 
@@ -122,6 +126,7 @@ def source_counts() -> pd.DataFrame:
         union all select 'twitch', count(*), count(distinct signal_date), max(signal_date) from stg_twitch_games
         union all select 'youtube_view_snapshots', count(*), count(distinct snapshot_date), max(snapshot_date)
         from stg_yt_video_stats
+        union all select source, count(*), count(distinct signal_date), max(signal_date) from stg_charts group by all
     """)
     storage.write_mart("source_counts", df)
     return df
@@ -157,6 +162,17 @@ def games_now(top_k: int = 25) -> pd.DataFrame:
         limit {top_k}
     """)
     storage.write_mart("games_now", df)
+    return df
+
+
+def charts_now(per_chart: int = 20) -> pd.DataFrame:
+    """Latest day's top items of every chart, so media trends show before scoring warms up."""
+    df = _read(f"""select source, chart, category, rank, title, creator, value, url, image_url
+                   from stg_charts
+                   qualify signal_date = max(signal_date) over (partition by source)
+                       and rank <= {per_chart}
+                   order by source, chart, rank""")
+    storage.write_mart("charts_now", df)
     return df
 
 
