@@ -14,6 +14,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from trendscope import review  # noqa: E402
 from trendscope.config import MARTS_DIR  # noqa: E402
 
 st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
@@ -42,7 +43,7 @@ board, ts, posts = load("leaderboard"), load("timeseries"), load("sample_posts")
 wiki, history = load("wiki_breakouts"), load("leaderboard_history")
 shorts, games = load("youtube_top_shorts"), load("games_movers")
 status, counts, games_today = load("source_status"), load("source_counts"), load("games_now")
-wiki_scores = load("trend_scores")
+wiki_scores, health = load("trend_scores"), load("source_health")
 
 st.title("TrendScope")
 if board.empty:
@@ -62,6 +63,10 @@ if not counts.empty:
     st.caption("Collecting: " + " · ".join(f"**{COUNT_LABELS.get(r.source, r.source)}** {int(r.rows):,}" for r in live.itertuples())
                + (f"  \nWarming up (shown in their own tabs, scored once they have 10 days of data): {warming_note}"
                   if warming_note else ""))
+
+broken = health.loc[health["status"].str.startswith("ALERT"), "dataset"] if not health.empty else []
+if len(broken):
+    st.warning("Some sources look broken today, see the Data sources tab: " + ", ".join(broken))
 
 if os.environ.get("TRENDSCOPE_ROOT"):
     st.warning("Showing data from TRENDSCOPE_ROOT, which may be synthetic demo data.")
@@ -153,8 +158,8 @@ with right:
         label = SOURCE_LABELS.get(r.source, r.source)
         st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
-tab_details, tab_yt, tab_games, tab_wiki, tab_sources = st.tabs(
-    ["Details", "YouTube Shorts", "Games", "Watchlist", "Data sources"])
+tab_details, tab_yt, tab_games, tab_wiki, tab_sources, tab_review = st.tabs(
+    ["Details", "YouTube Shorts", "Games", "Watchlist", "Data sources", "Review"])
 
 with tab_details:
     cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
@@ -231,6 +236,12 @@ with tab_wiki:
                      width="stretch", hide_index=True)
 
 with tab_sources:
+    if not health.empty:
+        st.markdown("**Today's collection** (an alert means no rows today, or under a quarter of the usual count)")
+        st.dataframe(health, width="stretch", hide_index=True, column_config={
+            "rows_today": st.column_config.NumberColumn("rows today", format="%d"),
+            "usual_rows": st.column_config.NumberColumn("usual (median of last 14 runs)", format="%d"),
+            "last_data": "last data"})
     st.caption("New sources warm up for 10 days of data before their trends are scored.")
     if not status.empty:
         st.dataframe(status.assign(source=status["source"].map(lambda x: SOURCE_LABELS.get(x, x)))
@@ -239,6 +250,24 @@ with tab_sources:
         st.markdown("**Rows collected**")
         st.dataframe(counts.assign(source=counts["source"].map(lambda x: COUNT_LABELS.get(x, x))),
                      width="stretch", hide_index=True)
+
+with tab_review:
+    log = review.load()
+    st.caption("Each leaderboard term is logged once in data/review/leaderboard_review.csv. Edit that file on "
+               "GitHub (or in a spreadsheet) and set verdict to real, noise or too_late. Precision = real / marked.")
+    if log.empty:
+        st.info("No leaderboard terms logged yet.")
+    else:
+        prec = review.precision(log)
+        if not prec.empty:
+            st.dataframe(prec, width="stretch", hide_index=True,
+                         column_config={"precision": st.column_config.NumberColumn(format="percent")})
+        todo = log[~log["verdict"].isin(review.VERDICTS)]
+        st.markdown(f"**To review** ({len(todo)})")
+        st.dataframe(todo, width="stretch", hide_index=True)
+        if sugg := review.blocklist_suggestions(log):
+            st.markdown("**Blocklist suggestions** (marked noise; paste into config/blocklist.txt)")
+            st.code("\n".join(sugg), language=None)
 
 with st.expander("How the score works"):
     st.markdown("""
