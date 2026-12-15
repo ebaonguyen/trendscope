@@ -14,6 +14,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glance  # noqa: E402  (app/glance.py: the picture cards)
+
 from trendscope.config import CHART_SOURCES, MARTS_DIR  # noqa: E402
 
 st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
@@ -53,6 +55,7 @@ shorts, games, memes = load("youtube_top_shorts"), load("games_movers"), load("m
 status, counts, games_today = load("source_status"), load("source_counts"), load("games_now")
 charts_today, media_movers = load("charts_now"), load("media_movers")
 wiki_scores = load("trend_scores")
+visuals = load("term_visuals")
 
 st.title("TrendScope")
 if board.empty:
@@ -104,6 +107,25 @@ if _waiting:
         + (f", see the {_tab_for[x]} tab" if x in _tab_for else "") for x in _waiting))
 if new_only:
     view = view[view["is_new"]]
+
+# ---------- At a glance: #1 per category with pictures, then what's hot right now ----------
+st.subheader("At a glance")
+st.caption("The #1 rising trend in each category: growth vs the previous 4 weeks, where it was spotted, "
+           "its recent trend line, and the next risers in that category.")
+_spot = glance.spotlight_html(view, visuals, ts, posts, SOURCE_LABELS, SOURCE_COLORS)
+if _spot:
+    st.html(_spot)
+else:
+    st.info("No rising trends match these filters.")
+_games_title, _games_html = glance.games_strip(games, games_today, visuals, SOURCE_LABELS)
+_strips = [("▶️ Fastest-growing YouTube Shorts", glance.shorts_strip(
+               shorts[~shorts["category"].isin(set(cats) - set(picked))] if not shorts.empty else shorts)),
+           (f"🎮 {_games_title}", _games_html if "games" in picked else "")]
+_strips = [(t, h) for t, h in _strips if h]
+if _strips:
+    for _tab, (_t, _h) in zip(st.tabs([t for t, _ in _strips]), _strips, strict=True):
+        with _tab:
+            _tab.html(_h)
 if group_topics:
     view = (view.sort_values("trend_score", ascending=False)
             .groupby("topic", as_index=False)
@@ -168,15 +190,30 @@ with right:
         label = SOURCE_LABELS.get(r.source, r.source)
         st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
-tab_details, tab_yt, tab_memes, tab_games, tab_media, tab_wiki, tab_sources = st.tabs(
-    ["Details", "YouTube Shorts", "Memes & formats", "Games", "Media & charts", "Watchlist", "Data sources"])
+tab_details, tab_map, tab_yt, tab_memes, tab_games, tab_media, tab_wiki, tab_sources = st.tabs(
+    ["Details", "Trend map", "YouTube Shorts", "Memes & formats", "Games", "Media & charts", "Watchlist", "Data sources"])
 
 with tab_details:
-    cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
+    _accel = view["term"].map(wiki_scores.groupby("term")["accel"].max()).fillna(0) if not wiki_scores.empty else 0
+    view["stage"] = [glance.stage(v, a, n) for v, a, n in zip(view["velocity"], _accel, view["is_new"], strict=False)]
+    cols = [c for c in ["term", "category", "stage", "trend_score", "vs_yesterday", "related", "sources", "velocity",
                         "zscore", "recent_docs", "is_new", "anomaly", "gt_confirmed"] if c in view]
     st.dataframe(view[cols], width="stretch", hide_index=True,
                  column_config={"trend_score": st.column_config.ProgressColumn("trend score", min_value=0,
                                                                                max_value=100, format="%.1f")})
+
+with tab_map:
+    _scored = wiki_scores[wiki_scores["category"].isin(picked)] if not wiki_scores.empty else wiki_scores
+    _fig = glance.momentum_map(_scored, set(board["term"]))
+    if _fig:
+        st.markdown("**Momentum map**: every scored term. Top right = growing fast *and* unusual for that term; "
+                    "dotted lines are the leaderboard's bars (+25% growth, z-score 1.5).")
+        st.plotly_chart(_fig, width="stretch")
+    _fig = glance.takeoff_heatmap(ts, view["term"].head(15).tolist())
+    if _fig:
+        st.markdown("**Take-off heatmap**: each leaderboard term's daily activity as a share of its own peak, "
+                    "so you can see the day it took off.")
+        st.plotly_chart(_fig, width="stretch")
 
 with tab_yt:
     if shorts.empty:
