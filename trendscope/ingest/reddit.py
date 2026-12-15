@@ -11,10 +11,10 @@ import os
 from datetime import UTC, datetime
 
 import pandas as pd
-import requests
 
-from ..config import USER_AGENT, categories
-from .http import get_json
+from .. import storage
+from ..config import categories
+from .http import get_json, post_json
 
 log = logging.getLogger(__name__)
 
@@ -23,15 +23,8 @@ def _oauth_token() -> str | None:
     cid, secret = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
     if not (cid and secret):
         return None
-    resp = requests.post(
-        "https://www.reddit.com/api/v1/access_token",
-        auth=(cid, secret),
-        data={"grant_type": "client_credentials"},
-        headers={"User-Agent": USER_AGENT},
-        timeout=30,
-    )
-    resp.raise_for_status()
-    return resp.json()["access_token"]
+    return post_json("https://www.reddit.com/api/v1/access_token", auth=(cid, secret),
+                     data={"grant_type": "client_credentials"})["access_token"]
 
 
 def fetch_subreddit(sub: str, token: str | None, listing: str = "new", limit: int = 100) -> list[dict]:
@@ -68,5 +61,4 @@ def ingest() -> pd.DataFrame:
                         "num_comments": p.get("num_comments", 0),
                         "url": "https://reddit.com" + p.get("permalink", ""),
                     })
-    df = pd.DataFrame(rows)
-    return df.drop_duplicates("id") if not df.empty else df
+    return storage.posts_frame(rows)

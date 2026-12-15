@@ -24,6 +24,17 @@ categories:
     bluesky_queries: ["meme", "brainrot", "viral trend"]
     youtube_queries: ["meme", "brainrot", "viral trend"]
 
+  # Catchphrases and video formats (e.g. the Roblox "in this town" format). `phrases: true` also
+  # counts 3-4 word phrases and "quoted phrases" in this category's posts, stopwords included.
+  # Imgflip templates and Mastodon trending hashtags land here too (see `memes:` below).
+  memes_formats:
+    phrases: true
+    subreddits: [MemeTemplatesOfficial, MemeEconomy, RobloxMemes]
+    wikipedia: [Internet_meme, Know_Your_Meme]
+    google_trends: []
+    bluesky_queries: ["meme template", "meme format", "new meme"]
+    youtube_queries: ["roblox meme", "meme format", "pov skit", "roblox funny"]
+
   food_desserts:
     subreddits: [Baking, Desserts, snackexchange, TraderJoes, Costco, FoodPorn]
     wikipedia: [Dubai_chocolate, Crumbl_Cookies, Matcha, Tanghulu, Freeze-dried_candy]
@@ -38,6 +49,20 @@ categories:
     bluesky_queries: ["skincare", "sneakers", "viral makeup"]
     youtube_queries: ["viral skincare", "sneaker unboxing"]
 
+  media_entertainment:   # also fed by the daily charts below
+    subreddits: [television, movies, Music, anime, podcasts]
+    wikipedia: []
+    google_trends: []
+    bluesky_queries: ["new show", "binge watching", "new album"]
+    youtube_queries: ["trailer reaction", "new song"]
+
+  activities_hobbies:
+    subreddits: [Pickleball, running, crochet, Pottery, bouldering]
+    wikipedia: [Pickleball, Padel, Pilates, Crochet, Bouldering]
+    google_trends: [pickleball, padel, run club, pilates]
+    bluesky_queries: ["new hobby", "run club", "crochet"]
+    youtube_queries: ["new hobby", "viral challenge"]
+
   games:
     subreddits: [gaming, pcgaming, NintendoSwitch, indiegaming]
     bluesky_queries: ["new game", "indie game"]
@@ -45,13 +70,29 @@ categories:
     wikipedia: []
     google_trends: []
 
-# Steam (no key) and Twitch (free app credentials) feed the games category directly.
+# Steam and Roblox (no key) and Twitch (free app credentials) feed the games category directly.
 games:
   steam:
     most_played: 100                      # top N games by concurrent players
     featured_lists: [top_sellers, new_releases]
   twitch:
     top_games: 50                         # 51 API calls per run; limit is 800/minute
+  roblox:
+    sorts: [top-playing-now, top-trending]  # roblox.com/charts lists; no key needed
+
+# Meme sources for the memes_formats category (no keys needed). Imgflip has no settings.
+memes:
+  mastodon:
+    instances: [mastodon.social]          # each instance has its own trending list
+    max_tags: 40                          # 20 per request
+
+# Daily "what's hot" charts (trendscope/ingest/charts.py). Movies, TV, music, podcasts, anime and books
+# go to media_entertainment, App Store apps to apps, Google "Trending now" searches to search_trends.
+# Keyless: Apple charts, AniList, Open Library, Google Trending. Optional keys: TMDB, Trakt, Last.fm.
+charts:
+  size: 50                       # items per chart
+  country: us                    # Apple charts and Google Trending region
+  lastfm_country: united states  # Last.fm uses country names
 
 # Hacker News is general tech news, so it gets its own category.
 hackernews:
