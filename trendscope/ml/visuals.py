@@ -134,9 +134,9 @@ def build_visuals(items: pd.DataFrame, *, posts: pd.DataFrame | None = None,
             image, source = TWITCH_BOXART.format(game_id=twitch_ids[key]), "twitch"
             link = TWITCH_SEARCH.format(q=quote(str(item.term)))
 
-        wiki, checked = None, None
+        wiki, checked = None, None  # games with art skip Wikipedia: their art is better
         if image:
-            pass  # game art is better than anything Wikipedia has
+            pass
         elif key in cache:
             c = cache[key]
             wiki = {"title": c.get("wiki_title"), "description": c.get("wiki_description"),

@@ -12,23 +12,24 @@ import re
 
 import pandas as pd
 
+from trendscope.ml.visuals import norm_key, youtube_thumb
+
 CATEGORY_EMOJI = {"collectibles_toys": "🧸", "tech_gadgets": "⌨️", "memes_internet": "😂",
                   "food_desserts": "🍫", "fashion_beauty": "💄", "games": "🎮", "tech_news": "📰", "general": "🌐"}
 CATEGORY_TINT = {"collectibles_toys": "#f6e3c9", "tech_gadgets": "#dbe8f8", "memes_internet": "#f9dce8", "food_desserts": "#f4e1d4", "fashion_beauty": "#f3def3",
                  "games": "#e1dcf7", "tech_news": "#dfeee5", "general": "#e8e8e8"}
-YT_THUMB = "https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
 
 CSS = """
 <style>
 .tg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:4px 0 18px}
 .tg-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:4px 0 14px}
-.tg-card{border:1px solid rgba(128,128,128,.25);border-radius:12px;overflow:hidden;background:var(--tg-bg,#fff);
+.tg-card{border:1px solid rgba(128,128,128,.25);border-radius:12px;overflow:hidden;background:transparent;
   display:flex;flex-direction:column;color:inherit;text-decoration:none}
 .tg-img{position:relative;aspect-ratio:16/9;background-size:cover;background-position:center;
   display:flex;align-items:center;justify-content:center;font-size:40px}
 .tg-img .tg-rank{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;
   font-weight:600;padding:2px 8px;border-radius:10px}
-.tg-img .tg-growth{position:absolute;top:8px;right:8px;background:#0a7d32;color:#fff;font-size:13px;
+.tg-img .tg-growth{position:absolute;top:8px;right:8px;background:#006c10;color:#fff;font-size:13px;
   font-weight:700;padding:2px 8px;border-radius:10px}
 .tg-img .tg-growth.new{background:#c2185b}
 .tg-body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:5px}
@@ -38,7 +39,8 @@ CSS = """
 .tg-desc{font-size:13px;opacity:.85;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;
   -webkit-box-orient:vertical;overflow:hidden}
 .tg-badges{display:flex;flex-wrap:wrap;gap:4px}
-.tg-badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;color:#fff}
+.tg-badge{font-size:11px;font-weight:600;padding:1px 7px 1px 5px;border-radius:9px;border:1px solid rgba(128,128,128,.3);display:inline-flex;align-items:center;gap:4px}
+.tg-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
 .tg-also{font-size:12px;opacity:.75}
 .tg-meta{font-size:12px;opacity:.7}
 .tg-card a{color:inherit}
@@ -82,7 +84,8 @@ def sparkline(values: list[float], color: str = "#257de0", w: int = 220, h: int 
            f'<circle cx="{last_x}" cy="{last_y}" r="3" fill="{color}"/></svg>')
     # st.html strips inline <svg>, so ship it as an image.
     uri = "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
-    return f'<img class="tg-spark" src="{uri}" alt="recent trend" style="width:100%;height:{h}px">'
+    tip = f"Last {len(vals)} days · latest {compact(vals[-1])} · peak {compact(hi)}"
+    return f'<img class="tg-spark" src="{uri}" alt="{tip}" title="{tip}" style="width:100%;height:{h}px">'
 
 
 def _image(url, category: str, rank_label: str = "", growth: tuple[str, bool] | None = None) -> str:
@@ -104,18 +107,13 @@ def _image(url, category: str, rank_label: str = "", growth: tuple[str, bool] | 
 
 def _badges(sources, labels: dict, colors: dict) -> str:
     return '<div class="tg-badges">' + "".join(
-        f'<span class="tg-badge" style="background:{colors.get(s, "#666")}">{_e(labels.get(s, s))}</span>'
+        f'<span class="tg-badge"><span class="tg-dot" style="background:{colors.get(s, "#666")}"></span>'
+        f'{_e(labels.get(s, s))}</span>'
         for s in sources) + "</div>"
 
 
 def _visual_lookup(visuals: pd.DataFrame) -> dict:
-    if visuals is None or visuals.empty:
-        return {}
-    return {k: r for k, r in zip(visuals["key"], visuals.to_dict("records"), strict=False)}
-
-
-def _key(term) -> str:
-    return " ".join(str(term).lower().split())
+    return {} if visuals is None or visuals.empty else visuals.set_index("key").to_dict("index")
 
 
 def _series(ts: pd.DataFrame, term: str, source: str | None, days: int = 45) -> list[float]:
@@ -154,7 +152,7 @@ def spotlight_html(board: pd.DataFrame, visuals: pd.DataFrame, ts: pd.DataFrame,
     cards = []
     for cat, g in sorted(ranked.groupby("category", sort=False), key=lambda kv: -kv[1]["trend_score"].max()):
         top = g.iloc[0]
-        v = vis.get(_key(top["term"]), {})
+        v = vis.get(norm_key(top["term"]), {})
         sources = list(top["sources"]) if top.get("sources") is not None else []
         desc = v.get("description")
         desc = desc if isinstance(desc, str) and desc else _headline(posts, top["term"])
@@ -200,7 +198,7 @@ def shorts_strip(shorts: pd.DataFrame, n: int = 6) -> str:
         return ""
     items = []
     for i, r in enumerate(shorts.sort_values("views_per_day", ascending=False).head(n).itertuples(), 1):
-        items.append({"title": str(r.title)[:70], "image": YT_THUMB.format(video_id=r.video_id),
+        items.append({"title": str(r.title)[:70], "image": youtube_thumb(r.video_id),
                       "category": r.category, "rank": f"#{i}", "link": r.url,
                       "meta": f"{compact(r.views_per_day)} views/day · {r.channel}"})
     return _strip(items)
@@ -215,14 +213,14 @@ def games_strip(games_movers: pd.DataFrame, games_now: pd.DataFrame, visuals: pd
         title = "Games on the rise"
         g = games_movers.sort_values("emergence_score", ascending=False).drop_duplicates("term").head(n)
         for i, r in enumerate(g.itertuples(), 1):
-            v = vis.get(_key(r.term), {})
+            v = vis.get(norm_key(r.term), {})
             items.append({"title": r.term, "image": v.get("image_url"), "category": "games", "rank": f"#{i}",
                           "growth": growth_label(r.velocity, r.is_new), "link": v.get("link"),
                           "meta": f"{compact(r.recent_mean)}/day · {labels.get(r.source, r.source)}"})
     elif games_now is not None and not games_now.empty:
         title = "Most played games today"
         for i, r in enumerate(games_now.head(n).itertuples(), 1):
-            v = vis.get(_key(r.game), {})
+            v = vis.get(norm_key(r.game), {})
             meta = []
             if pd.notna(r.steam_peak_players):
                 meta.append(f"{compact(r.steam_peak_players)} Steam players")
