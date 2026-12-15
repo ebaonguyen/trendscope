@@ -10,21 +10,22 @@ import pandas as pd
 from sklearn.cluster import AgglomerativeClustering
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-from ..features import extract_terms, tokenize
+from ..features import tokenize
 
 
-def cluster_terms(board: pd.DataFrame, posts: pd.DataFrame, distance_threshold: float = 0.85) -> pd.DataFrame:
+def cluster_terms(board: pd.DataFrame, posts: pd.DataFrame, hits: dict[str, list],
+                  distance_threshold: float = 0.85) -> pd.DataFrame:
+    """hits: term -> index labels of the posts mentioning it (score._posts_per_term)."""
     board = board.copy()
     board["cluster_id"] = range(len(board))
     board["topic"] = board["term"]
     if len(board) < 3 or posts.empty:
         return board
 
-    post_terms = posts["text"].map(lambda t: extract_terms(t, phrases=True))
     docs = []
     for term in board["term"]:
-        hits = posts.loc[post_terms.map(lambda ts, t=term: t in ts), "text"].head(200)
-        docs.append(" ".join(hits) if len(hits) else term)
+        texts = posts.loc[hits[term][:200], "text"]
+        docs.append(" ".join(texts) if len(texts) else term)
 
     vec = TfidfVectorizer(tokenizer=tokenize, token_pattern=None, lowercase=False,
                           ngram_range=(1, 2), sublinear_tf=True)

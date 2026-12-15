@@ -59,6 +59,11 @@ SCHEMAS: dict[str, pa.Schema] = {
 }
 
 
+def posts_frame(rows: list[dict]) -> pd.DataFrame:
+    """Post rows from any discovery source as a DataFrame, one row per id (columns always present)."""
+    return pd.DataFrame(rows, columns=_POST.names).drop_duplicates("id")
+
+
 def ensure_schemas() -> None:
     for name, schema in SCHEMAS.items():
         path = RAW_DIR / name / "_schema.parquet"

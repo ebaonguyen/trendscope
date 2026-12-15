@@ -99,7 +99,7 @@ if group_topics:
     view = (view.sort_values("trend_score", ascending=False)
             .groupby("topic", as_index=False)
             .agg(term=("topic", "first"), category=("category", "first"), trend_score=("trend_score", "max"),
-                 related=("term", lambda t: ", ".join([x for x in t][1:6])), sources=("sources", "first"),
+                 related=("term", lambda t: ", ".join(list(t)[1:6])), sources=("sources", "first"),
                  velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
                  anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum")))
 view = view.sort_values("trend_score", ascending=False).head(25).reset_index(drop=True)
@@ -197,12 +197,12 @@ with tab_memes:
                      width="stretch", hide_index=True, column_config={
                          "trend_score": st.column_config.ProgressColumn("trend score", min_value=0, max_value=100,
                                                                         format="%.1f")})
-    meme_src = memes[memes["source"].isin(["imgflip", "mastodon"])] if not memes.empty else memes
-    if meme_src.empty:
+    img = memes[memes["source"] == "imgflip"] if not memes.empty else memes
+    tags = memes[memes["source"] == "mastodon"] if not memes.empty else memes
+    if img.empty and tags.empty:
         st.info("No Imgflip or Mastodon data yet. Both need no key; they appear after the next daily run.")
     else:
         st.caption("Today's lists, shown from day one. Their trends are scored once each source has 10 days of data.")
-        img, tags = meme_src[meme_src["source"] == "imgflip"], meme_src[meme_src["source"] == "mastodon"]
         c1, c2 = st.columns(2)
         if not img.empty:
             c1.markdown("**Imgflip top templates** (most captioned, last 30 days)")
@@ -223,7 +223,7 @@ with tab_memes:
 with tab_games:
     if not games.empty:
         st.markdown("**On the rise** (last 3 days vs the 28 before)")
-        g = games.assign(source=games["source"].map(lambda x: SOURCE_LABELS.get(x, x)),
+        g = games.assign(source=games["source"].replace(SOURCE_LABELS),
                          growth=(2 ** games["velocity"] - 1))
         st.dataframe(
             g[["term", "source", "recent_mean", "baseline_mean", "growth", "zscore", "emergence_score"]],
@@ -257,10 +257,9 @@ with tab_games:
 
 with tab_wiki:
     st.caption("Every seed term from config/sources.yaml, rising or not. Only clear risers make the leaderboard.")
-    wl = wiki_scores[wiki_scores["source"].isin(["google_trends", "wikipedia"])] if not wiki_scores.empty else wiki_scores
     for src, title, unit in [("google_trends", "Google Trends (US search interest, 0-100)", "interest"),
                              ("wikipedia", "Wikipedia articles (daily pageviews)", "views/day")]:
-        part = wl[wl["source"] == src] if not wl.empty else wl
+        part = wiki_scores[wiki_scores["source"] == src] if not wiki_scores.empty else wiki_scores
         if part.empty:
             continue
         st.markdown(f"**{title}**")
@@ -284,11 +283,11 @@ with tab_sources:
                "Mastodon returns a week of history on its first run; YouTube, Steam, Twitch, Roblox and Imgflip "
                "can't look back, so they need about 10 daily runs.")
     if not status.empty:
-        st.dataframe(status.assign(source=status["source"].map(lambda x: SOURCE_LABELS.get(x, x)))
+        st.dataframe(status.assign(source=status["source"].replace(SOURCE_LABELS))
                      [["source", "days_of_history", "status"]], width="stretch", hide_index=True)
     if not counts.empty:
         st.markdown("**Rows collected**")
-        st.dataframe(counts.assign(source=counts["source"].map(lambda x: COUNT_LABELS.get(x, x))),
+        st.dataframe(counts.assign(source=counts["source"].replace(COUNT_LABELS)),
                      width="stretch", hide_index=True)
 
 with st.expander("How the score works"):

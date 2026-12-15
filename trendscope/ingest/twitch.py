@@ -11,20 +11,17 @@ import os
 from datetime import UTC, datetime
 
 import pandas as pd
-import requests
 
-from ..config import USER_AGENT, load_config
-from .http import get_json
+from ..config import load_config
+from .http import get_json, post_json
 
 log = logging.getLogger(__name__)
 HELIX = "https://api.twitch.tv/helix"
 
 
 def _token(cid: str, secret: str) -> str:
-    r = requests.post("https://id.twitch.tv/oauth2/token", timeout=30, headers={"User-Agent": USER_AGENT},
-                      params={"client_id": cid, "client_secret": secret, "grant_type": "client_credentials"})
-    r.raise_for_status()
-    return r.json()["access_token"]
+    return post_json("https://id.twitch.tv/oauth2/token", params={
+        "client_id": cid, "client_secret": secret, "grant_type": "client_credentials"})["access_token"]
 
 
 def ingest() -> pd.DataFrame:

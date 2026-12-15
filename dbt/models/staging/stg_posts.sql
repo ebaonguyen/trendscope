@@ -1,3 +1,6 @@
+-- A table, not a view: six models, the dbt tests and the ML step all read it, so scan the raw files once.
+{{ config(materialized="table") }}
+
 -- All discovery posts in one shape. Posts are re-collected across runs, so keep the
 -- latest copy of each (highest score = most recent snapshot of the same post).
 with unioned as (

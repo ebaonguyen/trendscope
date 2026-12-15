@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
+from .. import storage
 from ..config import RAW_DIR, categories
 from .http import get_json
 
@@ -101,5 +102,4 @@ def ingest() -> tuple[pd.DataFrame, pd.DataFrame]:
         })
     log.info("youtube: %d searches, %d posts, %d stat snapshots", min(len(searches), MAX_SEARCHES),
              len(posts), len(stats))
-    p = pd.DataFrame(posts)
-    return (p.drop_duplicates("id") if not p.empty else p), pd.DataFrame(stats).drop_duplicates("video_id")
+    return storage.posts_frame(posts), pd.DataFrame(stats).drop_duplicates("video_id")

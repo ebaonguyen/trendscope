@@ -8,8 +8,6 @@ Local UI:   dagster dev -m trendscope.definitions
 CLI run:    dagster job execute -m trendscope.definitions -j daily_refresh
 """
 
-import logging
-
 import dagster as dg
 import pandas as pd
 from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
@@ -31,7 +29,6 @@ from .ingest import (
 )
 from .ml import score
 
-log = logging.getLogger(__name__)
 dbt_project = DbtProject(project_dir=DBT_DIR, profiles_dir=DBT_DIR)
 dbt_project.prepare_if_dev()  # `dagster dev` re-parses the dbt project on reload
 
@@ -39,6 +36,20 @@ dbt_project.prepare_if_dev()  # `dagster dev` re-parses the dbt project on reloa
 # ---------- ingest (raw landing zone) ----------
 # Each source is best-effort: an API outage logs a warning and records 0 rows
 # instead of failing the run, so the other sources still flow through to the dashboard.
+
+def _land_many(context: dg.AssetExecutionContext, source: str, fetch, datasets: tuple[str, ...]):
+    """For sources that land several datasets: fetch() returns {dataset: df}. Yields one result each."""
+    storage.ensure_schemas()
+    try:
+        frames = fetch()
+        for name, df in frames.items():
+            storage.write_raw(name, df)
+    except Exception as e:  # noqa: BLE001
+        context.log.warning(f"{source}: source failed, skipping this run: {e}")
+        frames = {}
+    for name in datasets:
+        yield dg.MaterializeResult(asset_key=["raw", name], metadata={"rows": len(frames.get(name, ()))})
+
 
 def _land(context: dg.AssetExecutionContext, dataset: str, fetch) -> dg.MaterializeResult:
     storage.ensure_schemas()
@@ -85,17 +96,9 @@ def bsky_posts(context):
     group_name="ingest", compute_kind="python", can_subset=False,
 )
 def youtube_shorts(context):
-    """YouTube Data API v3 (needs YOUTUBE_API_KEY). Uses ~1,500 of the 10,000 free daily quota units."""
-    storage.ensure_schemas()
-    try:
-        posts, stats = youtube.ingest()
-        storage.write_raw("youtube_posts", posts)
-        storage.write_raw("yt_video_stats", stats)
-    except Exception as e:  # noqa: BLE001
-        context.log.warning(f"youtube: source failed, skipping this run: {e}")
-        posts, stats = pd.DataFrame(), pd.DataFrame()
-    yield dg.MaterializeResult(asset_key=["raw", "youtube_posts"], metadata={"rows": len(posts)})
-    yield dg.MaterializeResult(asset_key=["raw", "yt_video_stats"], metadata={"rows": len(stats)})
+    """YouTube Data API v3 (needs YOUTUBE_API_KEY). Uses ~1,900 of the 10,000 free daily quota units."""
+    names = ("youtube_posts", "yt_video_stats")
+    yield from _land_many(context, "youtube", lambda: dict(zip(names, youtube.ingest(), strict=True)), names)
 
 
 @dg.multi_asset(
@@ -108,16 +111,7 @@ def youtube_shorts(context):
 )
 def steam_charts(context):
     """Steam Web API + store endpoints. No key needed."""
-    storage.ensure_schemas()
-    try:
-        frames = steam.ingest()
-        for name, df in frames.items():
-            storage.write_raw(name, df)
-    except Exception as e:  # noqa: BLE001
-        context.log.warning(f"steam: source failed, skipping this run: {e}")
-        frames = {}
-    for name in ("steam_players", "steam_featured", "steam_apps"):
-        yield dg.MaterializeResult(asset_key=["raw", name], metadata={"rows": len(frames.get(name, ()))})
+    yield from _land_many(context, "steam", steam.ingest, ("steam_players", "steam_featured", "steam_apps"))
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
@@ -178,7 +172,7 @@ def dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
 
 # ---------- ML ----------
 
-@dg.asset(deps=[dg.AssetKey("fct_term_signals")], group_name="ml", compute_kind="scikit-learn",
+@dg.asset(deps=["fct_term_signals"], group_name="ml", compute_kind="scikit-learn",
           description="Velocity, z-score, acceleration, novelty and Isolation Forest outlier flag per series.")
 def trend_scores(context) -> pd.DataFrame:
     scores = score.score_terms()
@@ -186,7 +180,7 @@ def trend_scores(context) -> pd.DataFrame:
     return scores
 
 
-@dg.asset(deps=[dg.AssetKey("stg_posts")], group_name="ml", compute_kind="scikit-learn",
+@dg.asset(deps=["stg_posts"], group_name="ml", compute_kind="scikit-learn",
           description="Ranked emerging terms with topic clusters; exported for the dashboards and logged to MLflow.")
 def leaderboard(context, trend_scores: pd.DataFrame) -> pd.DataFrame:
     board = score.build_leaderboard(trend_scores)
@@ -199,13 +193,13 @@ def leaderboard(context, trend_scores: pd.DataFrame) -> pd.DataFrame:
     return board
 
 
-@dg.asset(deps=[dg.AssetKey("fct_wiki_top_daily")], group_name="ml", compute_kind="python",
+@dg.asset(deps=["fct_wiki_top_daily"], group_name="ml", compute_kind="python",
           description="General-interest Wikipedia articles breaking out vs their own history.")
 def wiki_breakouts(context) -> pd.DataFrame:
     return score.wiki_breakouts()
 
 
-@dg.asset(deps=[dg.AssetKey("fct_youtube_view_growth")], group_name="ml", compute_kind="python",
+@dg.asset(deps=["fct_youtube_view_growth"], group_name="ml", compute_kind="python",
           description="YouTube Shorts gaining views fastest (exported for the dashboard).")
 def youtube_top_shorts(context) -> pd.DataFrame:
     df = score.youtube_top_shorts()
@@ -213,10 +207,7 @@ def youtube_top_shorts(context) -> pd.DataFrame:
     return df
 
 
-@dg.asset(deps=[dg.AssetKey("stg_posts"), dg.AssetKey("stg_wiki_pageviews"), dg.AssetKey("stg_wiki_top"),
-                 dg.AssetKey("stg_gtrends"), dg.AssetKey("stg_steam_players"), dg.AssetKey("stg_twitch_games"),
-                 dg.AssetKey("stg_yt_video_stats"), dg.AssetKey("stg_roblox_games"),
-                 dg.AssetKey("stg_imgflip_templates"), dg.AssetKey("stg_mastodon_tags")],
+@dg.asset(deps=["stg_posts", *(table for table, _ in score.COUNT_TABLES.values())],
           group_name="ml", compute_kind="python",
           description="Rows collected per source (dashboard 'Data sources' panel).")
 def source_counts(context) -> pd.DataFrame:
@@ -225,7 +216,7 @@ def source_counts(context) -> pd.DataFrame:
     return df
 
 
-@dg.asset(deps=[dg.AssetKey("stg_steam_players"), dg.AssetKey("stg_twitch_games"), dg.AssetKey("stg_steam_featured")],
+@dg.asset(deps=["stg_steam_players", "stg_twitch_games", "stg_steam_featured"],
           group_name="ml", compute_kind="python",
           description="Today's top games across Steam and Twitch (shown before trend scoring warms up).")
 def games_now(context) -> pd.DataFrame:
@@ -234,8 +225,7 @@ def games_now(context) -> pd.DataFrame:
     return df
 
 
-@dg.asset(deps=[dg.AssetKey("stg_imgflip_templates"), dg.AssetKey("stg_mastodon_tags"),
-                 dg.AssetKey("stg_roblox_games")],
+@dg.asset(deps=["stg_imgflip_templates", "stg_mastodon_tags", "stg_roblox_games"],
           group_name="ml", compute_kind="python",
           description="Today's top meme templates, Mastodon hashtags and Roblox games (shown while they warm up).")
 def memes_now(context) -> pd.DataFrame:

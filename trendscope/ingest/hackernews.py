@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
+from .. import storage
 from ..config import load_config
 from .http import get_json
 
@@ -41,5 +42,4 @@ def ingest(days: int = 1) -> pd.DataFrame:
                 })
             if not data or page + 1 >= data.get("nbPages", 0):
                 break
-    df = pd.DataFrame(rows)
-    return df.drop_duplicates("id") if not df.empty else df
+    return storage.posts_frame(rows)

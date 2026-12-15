@@ -69,7 +69,7 @@ def is_common_word(term: str) -> bool:
     return zipf_frequency(term, "en") >= COMMON_ZIPF
 
 
-def source_status(sig: pd.DataFrame, as_of: date) -> pd.DataFrame:
+def source_status(sig: pd.DataFrame) -> pd.DataFrame:
     """A day only counts if the source collected at least a quarter of its typical busy day."""
     cols = ["source", "first_date", "days_of_history", "status"]
     if sig.empty:
@@ -103,11 +103,15 @@ def category_specific(sig: pd.DataFrame, as_of: date, recent_days: int) -> pd.Da
 
 def clean_signals(sig: pd.DataFrame, as_of: date, recent_days: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Returns (cleaned signals, source status)."""
-    status = source_status(sig, as_of)
+    status = source_status(sig)
     sig = sig[sig["source"].isin(set(status.loc[status["status"] == "active", "source"]))]
-    block, qt, keep = blocklist(), query_terms(), sig["term"].isin(allowlist())
-    noise = (sig["term"].map(lambda t: _covered(t, block))
-             | (sig["source"].isin(QUERY_SOURCES) & sig["term"].map(lambda t: _covered(t, qt)))
-             | (sig["docs"].notna() & sig["term"].map(is_common_word)))
-    sig = sig[keep | ~noise]
+    # Check each distinct term once, then mask every row of its history.
+    terms, block, qt = sig["term"].unique(), blocklist(), query_terms()
+    blocked = {t for t in terms if _covered(t, block)}
+    searched = {t for t in terms if _covered(t, qt)}
+    common = {t for t in terms if is_common_word(t)}
+    term = sig["term"]
+    noise = (term.isin(blocked) | (sig["source"].isin(QUERY_SOURCES) & term.isin(searched))
+             | (sig["docs"].notna() & term.isin(common)))
+    sig = sig[term.isin(allowlist()) | ~noise]
     return category_specific(sig, as_of, recent_days), status

@@ -11,10 +11,10 @@ import os
 from datetime import UTC, datetime, timedelta
 
 import pandas as pd
-import requests
 
-from ..config import USER_AGENT, categories
-from .http import get_json
+from .. import storage
+from ..config import categories
+from .http import get_json, post_json
 
 log = logging.getLogger(__name__)
 PDS = "https://bsky.social/xrpc"
@@ -24,11 +24,8 @@ def _session_token() -> str | None:
     handle, pw = os.environ.get("BSKY_HANDLE"), os.environ.get("BSKY_APP_PASSWORD")
     if not (handle and pw):
         return None
-    r = requests.post(f"{PDS}/com.atproto.server.createSession",
-                      json={"identifier": handle, "password": pw},
-                      headers={"User-Agent": USER_AGENT}, timeout=30)
-    r.raise_for_status()
-    return r.json()["accessJwt"]
+    return post_json(f"{PDS}/com.atproto.server.createSession",
+                     json={"identifier": handle, "password": pw})["accessJwt"]
 
 
 def _windows(backfill_days: int) -> list[tuple[str | None, str | None]]:
@@ -75,5 +72,4 @@ def ingest(limit: int = 100, backfill_days: int = 0) -> pd.DataFrame:
                 "num_comments": int(p.get("replyCount", 0)),
                 "url": f"https://bsky.app/profile/{p['author']['handle']}/post/{rkey}",
             })
-    df = pd.DataFrame(rows)
-    return df.drop_duplicates("id") if not df.empty else df
+    return storage.posts_frame(rows)
