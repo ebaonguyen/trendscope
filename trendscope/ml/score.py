@@ -97,7 +97,8 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
         scoring.score_series(ts, as_of, cfg["recent_days"], cfg["baseline_days"]),
     ], ignore_index=True)
     storage.write_mart("trend_scores", scores)
-    games = scores[(scores["category"] == "games") & (scores["velocity"] > 0)] if len(scores) else scores
+    game_sources = {"steam_players", "steam_charts", "twitch_viewers"}
+    games = scores[scores["source"].isin(game_sources) & (scores["velocity"] > 0)] if len(scores) else scores
     storage.write_mart("games_movers", games.head(40) if len(games) else pd.DataFrame())
     return scores
 
@@ -140,6 +141,56 @@ def youtube_top_shorts(top_k: int = 30) -> pd.DataFrame:
                    where title is not null and category <> 'trending'
                    order by views_per_day desc limit {top_k}""")
     storage.write_mart("youtube_top_shorts", df)
+    return df
+
+
+def source_counts() -> pd.DataFrame:
+    """Rows collected per source, so the dashboard shows every source working, even while warming up."""
+    df = _read("""
+        select source, count(*) as rows, count(distinct post_date) as days, max(post_date) as latest
+        from stg_posts group by all
+        union all select 'wikipedia', count(*), count(distinct signal_date), max(signal_date) from stg_wiki_pageviews
+        union all select 'wikipedia_top', count(*), count(distinct signal_date), max(signal_date) from stg_wiki_top
+        union all select 'google_trends', count(*), count(distinct signal_date), max(signal_date) from stg_gtrends
+        union all select 'steam', count(*), count(distinct signal_date), max(signal_date) from stg_steam_players
+        union all select 'twitch', count(*), count(distinct signal_date), max(signal_date) from stg_twitch_games
+        union all select 'youtube_view_snapshots', count(*), count(distinct snapshot_date), max(snapshot_date)
+        from stg_yt_video_stats
+    """)
+    storage.write_mart("source_counts", df)
+    return df
+
+
+def games_now(top_k: int = 25) -> pd.DataFrame:
+    """Latest day's top games: Steam peak players, Twitch viewers, Steam chart positions."""
+    df = _read(f"""
+        with steam as (
+            select lower(game) as key, game, players, peak_players, rank as steam_rank
+            from stg_steam_players
+            where signal_date = (select max(signal_date) from stg_steam_players)
+        ),
+        twitch as (
+            select lower(game) as key, game, viewers, rank as twitch_rank
+            from stg_twitch_games
+            where signal_date = (select max(signal_date) from stg_twitch_games)
+        ),
+        charts as (
+            select lower(game) as key, string_agg(chart || ' #' || rank, ', ') as store_charts
+            from stg_steam_featured
+            where signal_date = (select max(signal_date) from stg_steam_featured)
+            group by 1
+        )
+        select coalesce(s.game, t.game) as game,
+               greatest(s.players, s.peak_players) as steam_peak_players,
+               t.viewers as twitch_viewers,
+               c.store_charts
+        from steam s
+        full outer join twitch t using (key)
+        left join charts c on c.key = coalesce(s.key, t.key)
+        order by coalesce(s.steam_rank, 999), coalesce(t.twitch_rank, 999)
+        limit {top_k}
+    """)
+    storage.write_mart("games_now", df)
     return df
 
 

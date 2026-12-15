@@ -41,7 +41,8 @@ def load(name: str) -> pd.DataFrame:
 board, ts, posts = load("leaderboard"), load("timeseries"), load("sample_posts")
 wiki, history = load("wiki_breakouts"), load("leaderboard_history")
 shorts, games = load("youtube_top_shorts"), load("games_movers")
-status = load("source_status")
+status, counts, games_today = load("source_status"), load("source_counts"), load("games_now")
+wiki_scores = load("trend_scores")
 
 st.title("TrendScope")
 if board.empty:
@@ -50,6 +51,18 @@ if board.empty:
 as_of = pd.to_datetime(board["as_of"].iloc[0]).date()
 st.caption(f"Emerging consumer, meme, and food trends from Reddit, Bluesky, YouTube Shorts, Hacker News, Steam, Twitch, Wikipedia and Google Trends. "
            f"Data through **{as_of:%b %d, %Y}**, refreshed daily.")
+COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube": "YouTube Shorts",
+                "hackernews": "HN stories", "wikipedia": "Wikipedia pageview days", "wikipedia_top": "Wikipedia top-article rows",
+                "google_trends": "Google Trends points", "steam": "Steam game-days", "twitch": "Twitch game-days",
+                "youtube_view_snapshots": "YouTube view snapshots"}
+if not counts.empty:
+    live = counts[counts["rows"] > 0].sort_values("rows", ascending=False)
+    warming = set(status.loc[status["status"] != "active", "source"]) if not status.empty else set()
+    warming_note = ", ".join(sorted(SOURCE_LABELS.get(w, w) for w in warming))
+    st.caption("Collecting: " + " · ".join(f"**{COUNT_LABELS.get(r.source, r.source)}** {int(r.rows):,}" for r in live.itertuples())
+               + (f"  \nWarming up (shown in their own tabs, scored once they have 10 days of data): {warming_note}"
+                  if warming_note else ""))
+
 if os.environ.get("TRENDSCOPE_ROOT"):
     st.warning("Showing data from TRENDSCOPE_ROOT, which may be synthetic demo data.")
 
@@ -130,53 +143,86 @@ with right:
         label = SOURCE_LABELS.get(r.source, r.source)
         st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
-st.subheader("Details")
-cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
-                    "zscore", "recent_docs", "is_new", "anomaly", "gt_confirmed"] if c in view]
-st.dataframe(view[cols], width="stretch", hide_index=True,
-             column_config={"trend_score": st.column_config.ProgressColumn("trend score", min_value=0, max_value=100,
-                                                                           format="%.1f")})
+tab_details, tab_yt, tab_games, tab_wiki, tab_sources = st.tabs(
+    ["Details", "YouTube Shorts", "Games", "Wikipedia", "Data sources"])
 
-if not games.empty:
-    st.subheader("Games on the rise")
-    st.caption("Steam concurrent players, Twitch viewers and Steam store chart positions, last 3 days vs the 28 before.")
-    g = games.assign(source=games["source"].map(lambda x: SOURCE_LABELS.get(x, x)),
-                     growth=(2 ** games["velocity"] - 1))
-    st.dataframe(
-        g[["term", "source", "recent_mean", "baseline_mean", "growth", "zscore", "emergence_score"]],
-        width="stretch", hide_index=True,
-        column_config={
-            "term": "game",
-            "recent_mean": st.column_config.NumberColumn("now (avg/day)", format="%d"),
-            "baseline_mean": st.column_config.NumberColumn("before (avg/day)", format="%d"),
-            "growth": st.column_config.NumberColumn("growth", format="percent"),
-            "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
-            "emergence_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.1f"),
-        })
+with tab_details:
+    cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
+                        "zscore", "recent_docs", "is_new", "anomaly", "gt_confirmed"] if c in view]
+    st.dataframe(view[cols], width="stretch", hide_index=True,
+                 column_config={"trend_score": st.column_config.ProgressColumn("trend score", min_value=0,
+                                                                               max_value=100, format="%.1f")})
 
-if not shorts.empty:
-    st.subheader("YouTube Shorts gaining views fastest")
-    st.dataframe(
-        shorts[["title", "category", "channel", "views_per_day", "views", "like_rate", "url"]],
-        width="stretch", hide_index=True,
-        column_config={
-            "url": st.column_config.LinkColumn("link", display_text="watch"),
-            "views_per_day": st.column_config.NumberColumn("views / day", format="%d"),
-            "views": st.column_config.NumberColumn(format="%d"),
-            "like_rate": st.column_config.NumberColumn("like rate", format="percent"),
-        })
+with tab_yt:
+    if shorts.empty:
+        st.info("No YouTube data yet. Add the YOUTUBE_API_KEY secret (see README).")
+    else:
+        st.caption("Shorts from this week's searches, ranked by how fast they're gaining views. "
+                   "This works from day one; YouTube terms join the leaderboard after 10 days of data.")
+        st.dataframe(
+            shorts[["title", "category", "channel", "views_per_day", "views", "like_rate", "url"]],
+            width="stretch", hide_index=True,
+            column_config={
+                "url": st.column_config.LinkColumn("link", display_text="watch"),
+                "views_per_day": st.column_config.NumberColumn("views / day", format="%d"),
+                "views": st.column_config.NumberColumn(format="%d"),
+                "like_rate": st.column_config.NumberColumn("like rate", format="percent"),
+            })
 
-if not wiki.empty:
-    with st.expander("Wikipedia breakouts (general, not limited to watched categories)"):
+with tab_games:
+    if not games.empty:
+        st.markdown("**On the rise** (last 3 days vs the 28 before)")
+        g = games.assign(source=games["source"].map(lambda x: SOURCE_LABELS.get(x, x)),
+                         growth=(2 ** games["velocity"] - 1))
+        st.dataframe(
+            g[["term", "source", "recent_mean", "baseline_mean", "growth", "zscore", "emergence_score"]],
+            width="stretch", hide_index=True,
+            column_config={
+                "term": "game",
+                "recent_mean": st.column_config.NumberColumn("now (avg/day)", format="%d"),
+                "baseline_mean": st.column_config.NumberColumn("before (avg/day)", format="%d"),
+                "growth": st.column_config.NumberColumn("growth", format="percent"),
+                "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
+                "emergence_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.1f"),
+            })
+    if games_today.empty:
+        st.info("No game data yet. Steam needs no key; Twitch needs TWITCH_CLIENT_ID/SECRET (see README).")
+    else:
+        st.markdown("**Top games right now** (Steam daily peak players, Twitch live viewers, Steam store charts)")
+        if games.empty:
+            st.caption("Growth scores appear once Steam and Twitch have 10 days of data.")
+        st.dataframe(games_today, width="stretch", hide_index=True, column_config={
+            "steam_peak_players": st.column_config.NumberColumn("Steam peak players", format="%d"),
+            "twitch_viewers": st.column_config.NumberColumn("Twitch viewers", format="%d"),
+            "store_charts": "Steam store charts"})
+
+with tab_wiki:
+    wv = wiki_scores[wiki_scores["source"] == "wikipedia"] if not wiki_scores.empty else wiki_scores
+    if not wv.empty:
+        st.markdown("**Watchlist articles** (daily pageviews, last 3 days vs the 28 before)")
+        st.dataframe(wv.assign(growth=2 ** wv["velocity"] - 1)
+                     [["term", "category", "recent_mean", "baseline_mean", "growth", "emergence_score"]]
+                     .sort_values("emergence_score", ascending=False),
+                     width="stretch", hide_index=True, column_config={
+                         "term": "article",
+                         "recent_mean": st.column_config.NumberColumn("views/day now", format="%d"),
+                         "baseline_mean": st.column_config.NumberColumn("views/day before", format="%d"),
+                         "growth": st.column_config.NumberColumn("growth", format="percent")})
+    if not wiki.empty:
+        st.markdown("**Breakouts across all of Wikipedia** (articles that jumped into the daily top 1000)")
         st.dataframe(wiki[["term", "recent_mean", "baseline_mean", "velocity", "zscore", "emergence_score"]]
                      .rename(columns={"recent_mean": "views/day now", "baseline_mean": "views/day before"}),
                      width="stretch", hide_index=True)
 
-if not status.empty:
-    with st.expander("Data sources"):
-        st.caption("New sources warm up for 10 days of data before their trends are scored.")
+with tab_sources:
+    st.caption("New sources warm up for 10 days of data before their trends are scored.")
+    if not status.empty:
         st.dataframe(status.assign(source=status["source"].map(lambda x: SOURCE_LABELS.get(x, x)))
                      [["source", "days_of_history", "status"]], width="stretch", hide_index=True)
+    if not counts.empty:
+        st.markdown("**Rows collected**")
+        st.dataframe(counts.assign(source=counts["source"].map(lambda x: COUNT_LABELS.get(x, x))),
+                     width="stretch", hide_index=True)
 
 with st.expander("How the score works"):
     st.markdown("""

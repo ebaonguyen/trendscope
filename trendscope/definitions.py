@@ -182,6 +182,26 @@ def youtube_top_shorts(context) -> pd.DataFrame:
     return df
 
 
+@dg.asset(deps=[dg.AssetKey("stg_posts"), dg.AssetKey("stg_wiki_pageviews"), dg.AssetKey("stg_wiki_top"),
+                 dg.AssetKey("stg_gtrends"), dg.AssetKey("stg_steam_players"), dg.AssetKey("stg_twitch_games"),
+                 dg.AssetKey("stg_yt_video_stats")],
+          group_name="ml", compute_kind="python",
+          description="Rows collected per source (dashboard 'Data sources' panel).")
+def source_counts(context) -> pd.DataFrame:
+    df = score.source_counts()
+    context.add_output_metadata({"sources": len(df)})
+    return df
+
+
+@dg.asset(deps=[dg.AssetKey("stg_steam_players"), dg.AssetKey("stg_twitch_games"), dg.AssetKey("stg_steam_featured")],
+          group_name="ml", compute_kind="python",
+          description="Today's top games across Steam and Twitch (shown before trend scoring warms up).")
+def games_now(context) -> pd.DataFrame:
+    df = score.games_now()
+    context.add_output_metadata({"games": len(df)})
+    return df
+
+
 @dg.asset_check(asset=leaderboard, description="The pipeline should surface at least a few emerging terms.")
 def leaderboard_not_empty(leaderboard: pd.DataFrame) -> dg.AssetCheckResult:
     return dg.AssetCheckResult(passed=len(leaderboard) >= 5, metadata={"terms": len(leaderboard)})
@@ -203,7 +223,7 @@ score_job = dg.define_asset_job("score_only", selection=dg.AssetSelection.groups
 
 defs = dg.Definitions(
     assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, wiki_pageviews, wiki_top, gtrends,
-            dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts],
+            dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, source_counts, games_now],
     asset_checks=[leaderboard_not_empty],
     jobs=[daily_job, ingest_job, transform_job, score_job],
     # Active when the Dagster daemon is running (e.g. `docker compose up`).
