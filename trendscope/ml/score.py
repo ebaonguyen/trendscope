@@ -12,7 +12,7 @@ import duckdb
 import pandas as pd
 
 from .. import storage
-from ..config import DATA_DIR, WAREHOUSE, categories, detection
+from ..config import CHART_SOURCES, DATA_DIR, WAREHOUSE, categories, detection
 from ..features import extract_terms
 from ..ingest import google_trends
 from . import clustering, quality, scoring
@@ -66,8 +66,10 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
         if "min_level" in o:
             scores = scores[~((scores["source"] == src) & (scores["recent_mean"] < o["min_level"]))]
     storage.write_mart("trend_scores", scores)
-    game_sources = {"steam_players", "steam_charts", "twitch_viewers", "roblox_players"}
-    storage.write_mart("games_movers", scores[scores["source"].isin(game_sources) & (scores["velocity"] > 0)].head(40))
+    for mart, sources, n in [("games_movers", {"steam_players", "steam_charts", "twitch_viewers", "roblox_players"}, 40),
+                             ("media_movers", CHART_SOURCES, 60)]:
+        movers = scores[scores["source"].isin(sources) & (scores["velocity"] > 0)].head(n) if len(scores) else scores
+        storage.write_mart(mart, movers)
     return scores
 
 
@@ -129,7 +131,9 @@ def source_counts() -> pd.DataFrame:
         ["select source, count(*) as rows, count(distinct post_date) as days, max(post_date) as latest "
          "from stg_posts group by all"]
         + [f"select '{label}', count(*), count(distinct {col}), max({col}) from {table}"
-           for label, (table, col) in COUNT_TABLES.items()]))
+           for label, (table, col) in COUNT_TABLES.items()]
+        # chart sources share one table, so count them per source
+        + ["select source, count(*), count(distinct signal_date), max(signal_date) from stg_charts group by all"]))
     storage.write_mart("source_counts", df)
     return df
 
@@ -230,6 +234,17 @@ def memes_now(top_k: int = 30) -> pd.DataFrame:
         select * from roblox
     """)
     storage.write_mart("memes_now", df)
+    return df
+
+
+def charts_now(per_chart: int = 20) -> pd.DataFrame:
+    """Latest day's top items of every chart, so media trends show before scoring warms up."""
+    df = _read(f"""select source, chart, category, rank, title, creator, value, url, image_url
+                   from stg_charts
+                   qualify signal_date = max(signal_date) over (partition by source)
+                       and rank <= {per_chart}
+                   order by source, chart, rank""")
+    storage.write_mart("charts_now", df)
     return df
 
 

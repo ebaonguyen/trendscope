@@ -49,6 +49,20 @@ categories:
     bluesky_queries: ["skincare", "sneakers", "viral makeup"]
     youtube_queries: ["viral skincare", "sneaker unboxing"]
 
+  media_entertainment:   # also fed by the daily charts below
+    subreddits: [television, movies, Music, anime, podcasts]
+    wikipedia: []
+    google_trends: []
+    bluesky_queries: ["new show", "binge watching", "new album"]
+    youtube_queries: ["trailer reaction", "new song"]
+
+  activities_hobbies:
+    subreddits: [Pickleball, running, crochet, Pottery, bouldering]
+    wikipedia: [Pickleball, Padel, Pilates, Crochet, Bouldering]
+    google_trends: [pickleball, padel, run club, pilates]
+    bluesky_queries: ["new hobby", "run club", "crochet"]
+    youtube_queries: ["new hobby", "viral challenge"]
+
   games:
     subreddits: [gaming, pcgaming, NintendoSwitch, indiegaming]
     bluesky_queries: ["new game", "indie game"]
@@ -71,6 +85,14 @@ memes:
   mastodon:
     instances: [mastodon.social]          # each instance has its own trending list
     max_tags: 40                          # 20 per request
+
+# Daily "what's hot" charts (trendscope/ingest/charts.py). Movies, TV, music, podcasts, anime and books
+# go to media_entertainment, App Store apps to apps, Google "Trending now" searches to search_trends.
+# Keyless: Apple charts, AniList, Open Library, Google Trending. Optional keys: TMDB, Trakt, Last.fm.
+charts:
+  size: 50                       # items per chart
+  country: us                    # Apple charts and Google Trending region
+  lastfm_country: united states  # Last.fm uses country names
 
 # Hacker News is general tech news, so it gets its own category.
 hackernews:

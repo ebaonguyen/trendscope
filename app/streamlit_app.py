@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from trendscope.config import MARTS_DIR  # noqa: E402
+from trendscope.config import CHART_SOURCES, MARTS_DIR  # noqa: E402
 
 st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
 
@@ -23,15 +23,21 @@ SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00
                  "google_trends": "#6a4ce2", "bluesky": "#ee7fac", "youtube": "#ec4647",
                  "youtube_views": "#008a17", "steam_players": "#f2a600", "steam_charts": "#f2a600",
                  "twitch_viewers": "#6a4ce2", "roblox_players": "#ec4647", "imgflip": "#f47230",
-                 "mastodon": "#257de0"}
+                 "mastodon": "#257de0", "tmdb": "#01b4e4", "trakt": "#ed1c24", "lastfm": "#b90000",
+                 "apple_music": "#fa2d48", "apple_podcasts": "#9933cc", "apple_apps": "#0d96f6",
+                 "anilist": "#02a9ff", "openlibrary": "#7a5c3e", "google_trending": "#34a853"}
 # Sources that share a hue get a line style too, so color is never the only cue.
 SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash", "roblox_players": "dot", "imgflip": "dash",
-               "mastodon": "dash"}
+               "mastodon": "dash", "trakt": "dash", "lastfm": "dot", "apple_podcasts": "dash",
+               "anilist": "dot"}
 SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia",
                  "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube Shorts",
                  "youtube_views": "YouTube views", "steam_players": "Steam players",
                  "steam_charts": "Steam charts", "twitch_viewers": "Twitch viewers",
-                 "roblox_players": "Roblox players", "imgflip": "Imgflip templates", "mastodon": "Mastodon hashtags"}
+                 "roblox_players": "Roblox players", "imgflip": "Imgflip templates", "mastodon": "Mastodon hashtags",
+                 "tmdb": "TMDB", "trakt": "Trakt", "lastfm": "Last.fm", "apple_music": "Apple Music",
+                 "apple_podcasts": "Apple Podcasts", "apple_apps": "App Store", "anilist": "AniList",
+                 "openlibrary": "Open Library", "google_trending": "Google Trending now"}
 SERIES_1 = "#257de0"
 
 
@@ -45,6 +51,7 @@ board, ts, posts = load("leaderboard"), load("timeseries"), load("sample_posts")
 wiki, history = load("wiki_breakouts"), load("leaderboard_history")
 shorts, games, memes = load("youtube_top_shorts"), load("games_movers"), load("memes_now")
 status, counts, games_today = load("source_status"), load("source_counts"), load("games_now")
+charts_today, media_movers = load("charts_now"), load("media_movers")
 wiki_scores = load("trend_scores")
 
 st.title("TrendScope")
@@ -53,13 +60,14 @@ if board.empty:
     st.stop()
 as_of = pd.to_datetime(board["as_of"].iloc[0]).date()
 st.caption(f"Emerging consumer, meme, and food trends from Reddit, Bluesky, YouTube Shorts, Hacker News, Steam, Twitch, "
-           f"Roblox, Imgflip, Mastodon, Wikipedia and Google Trends. "
+           f"Roblox, Imgflip, Mastodon, Wikipedia, Google Trends and daily movie, TV, music, podcast, anime, book and app charts. "
            f"Data through **{as_of:%b %d, %Y}**, refreshed daily.")
 COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube": "YouTube Shorts",
                 "hackernews": "HN stories", "wikipedia": "Wikipedia pageview days", "wikipedia_top": "Wikipedia top-article rows",
                 "google_trends": "Google Trends points", "steam": "Steam game-days", "twitch": "Twitch game-days",
                 "youtube_view_snapshots": "YouTube view snapshots", "roblox": "Roblox game-days",
-                "imgflip": "Imgflip template-days", "mastodon": "Mastodon hashtag-days"}
+                "imgflip": "Imgflip template-days", "mastodon": "Mastodon hashtag-days",
+                **{s: f"{SOURCE_LABELS[s]} chart rows" for s in CHART_SOURCES}}
 if not counts.empty:
     live = counts[counts["rows"] > 0].sort_values("rows", ascending=False)
     warming = set(status.loc[status["status"] != "active", "source"]) if not status.empty else set()
@@ -89,7 +97,8 @@ _waiting = [x for x in picked_sources if x not in scored_sources]
 if _waiting:
     _tab_for = {"youtube": "YouTube Shorts", "youtube_views": "YouTube Shorts", "steam_players": "Games",
                 "steam_charts": "Games", "twitch_viewers": "Games", "roblox_players": "Games",
-                "wikipedia": "Wikipedia", "imgflip": "Memes & formats", "mastodon": "Memes & formats"}
+                "wikipedia": "Wikipedia", "imgflip": "Memes & formats", "mastodon": "Memes & formats",
+                **dict.fromkeys(CHART_SOURCES, "Media & charts")}
     st.info("No leaderboard terms yet from: " + "; ".join(
         f"{SOURCE_LABELS.get(x, x)}: {_status.get(x, 'no rising terms today')}"
         + (f", see the {_tab_for[x]} tab" if x in _tab_for else "") for x in _waiting))
@@ -159,8 +168,8 @@ with right:
         label = SOURCE_LABELS.get(r.source, r.source)
         st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
-tab_details, tab_yt, tab_memes, tab_games, tab_wiki, tab_sources = st.tabs(
-    ["Details", "YouTube Shorts", "Memes & formats", "Games", "Watchlist", "Data sources"])
+tab_details, tab_yt, tab_memes, tab_games, tab_media, tab_wiki, tab_sources = st.tabs(
+    ["Details", "YouTube Shorts", "Memes & formats", "Games", "Media & charts", "Watchlist", "Data sources"])
 
 with tab_details:
     cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
@@ -254,6 +263,29 @@ with tab_games:
                                     "value": st.column_config.NumberColumn("players", format="%d"),
                                     "change": st.column_config.NumberColumn("vs a week ago", format="percent"),
                                     "url": st.column_config.LinkColumn("link", display_text="open")})
+
+with tab_media:
+    if not media_movers.empty:
+        st.markdown("**Climbing the charts** (last 3 days vs the 28 before)")
+        st.dataframe(media_movers.assign(source=media_movers["source"].map(lambda x: SOURCE_LABELS.get(x, x)),
+                                         growth=2 ** media_movers["velocity"] - 1)
+                     [["term", "category", "source", "growth", "zscore", "emergence_score"]],
+                     width="stretch", hide_index=True, column_config={
+                         "growth": st.column_config.NumberColumn("growth", format="percent"),
+                         "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
+                         "emergence_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100,
+                                                                            format="%.1f")})
+    if charts_today.empty:
+        st.info("No chart data yet. Apple, AniList, Open Library and Google Trending need no key; "
+                "TMDB, Trakt and Last.fm need free keys (see README).")
+    else:
+        st.caption("Today's charts. Growth scores appear once each chart has 10 days of history. "
+                   "Movie and TV data from TMDB: this product uses the TMDB API but is not endorsed or certified by TMDB.")
+        for src, g in charts_today.groupby("source"):
+            with st.expander(f"{SOURCE_LABELS.get(src, src)} ({', '.join(sorted(g['chart'].unique()))})"):
+                st.dataframe(g[["chart", "rank", "title", "creator", "value", "url"]], width="stretch", hide_index=True,
+                             column_config={"url": st.column_config.LinkColumn("link", display_text="open"),
+                                            "value": st.column_config.NumberColumn("metric", format="%d")})
 
 with tab_wiki:
     st.caption("Every seed term from config/sources.yaml, rising or not. Only clear risers make the leaderboard.")
