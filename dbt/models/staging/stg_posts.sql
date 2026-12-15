@@ -6,6 +6,8 @@ with unioned as (
     select * from {{ source('raw', 'hn_posts') }}
     union all by name
     select * from {{ source('raw', 'bsky_posts') }}
+    union all by name
+    select * from {{ source('raw', 'youtube_posts') }}
 )
 
 select

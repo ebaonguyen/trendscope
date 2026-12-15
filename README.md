@@ -17,8 +17,8 @@ An end-to-end data engineering + ML project built only on free tools that are st
 ```
  Reddit ─┐                                  dbt (DuckDB)                                    ML (Dagster assets)
  Bluesky ┤   Dagster ingest assets   ┌──────────────────────────────────────────────┐   ┌───────────────────────────┐
- HN ─────┤ ──► data/raw/<src>/*.parquet ─► stg_posts ─► int_post_terms (py) ─► int_term_daily ┐   │ trend_scores              │
- Wiki ───┤                           │  stg_wiki_pageviews ───────────────────────────┼─► fct_term_signals ─► leaderboard (+MLflow) │──► Streamlit
+ YouTube ┤ ──► data/raw/<src>/*.parquet ─► stg_posts ─► int_post_terms (py) ─► int_term_daily ┐   │ trend_scores              │
+ HN/Wiki ┤                           │  stg_wiki_pageviews ───────────────────────────┼─► fct_term_signals ─► leaderboard (+MLflow) │──► Streamlit
  GTrends ┘                           │  stg_gtrends ──────────────────────────────────┘   │ wiki_breakouts            │──► Superset
                                      └──────────────── dbt tests = Dagster asset checks ┘   └───────────────────────────┘
 ```
@@ -58,7 +58,7 @@ Then in VS Code: **Ctrl+Shift+P → "Python: Select Interpreter" → `.venv`**, 
 ```bash
 cp .env.example .env        # Windows: copy .env.example .env
 ```
-Fill in whatever you have. Hacker News, Wikipedia and Google Trends need no keys. To load `.env` into your shell:
+Fill in whatever you have (steps in [Set up the API keys](#set-up-the-api-keys)). Hacker News, Wikipedia and Google Trends need no keys. To load `.env` into your shell:
 ```bash
 set -a; source .env; set +a                                   # macOS / Linux
 Get-Content .env | % { if ($_ -match '^(\w+)=(.+)$') { Set-Item "env:$($matches[1])" $matches[2] } }   # PowerShell
@@ -128,7 +128,7 @@ docker compose down               # stop
 
 | Stage | What happens | Code |
 |---|---|---|
-| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky (search queries per category), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN and 90 days of Wikipedia. | `trendscope/ingest/`, `trendscope/definitions.py` |
+| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN and 90 days of Wikipedia. | `trendscope/ingest/`, `trendscope/definitions.py` |
 | **Land** | One small Parquet file per source per day under `data/raw/`, committed to git. | `trendscope/storage.py` |
 | **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams (a dbt **Python model**), computes each term's daily mentions per 1,000 posts, and unions everything into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
 | **Score** | For each term and source: last 3 days vs the 28 before. **velocity** (log2 growth), **z-score** against the term's own noise, **acceleration**, **novelty**, plus an **Isolation Forest** outlier flag. These blend into an `emergence_score`, boosted when several sources agree. | `trendscope/ml/scoring.py` |
@@ -142,10 +142,31 @@ Change categories, subreddits, Bluesky queries, Wikipedia articles, Google Trend
 ## Deploy (all free)
 
 1. **Daily updates:** `.github/workflows/daily.yml` runs `dagster asset materialize` at 13:17 UTC every day and commits the new data. Run it any time from **Actions → daily-trend-run → Run workflow**.
-2. **Secrets:** add them under **Settings → Secrets and variables → Actions**:
-   - `BSKY_HANDLE`, `BSKY_APP_PASSWORD`: a free Bluesky account and an app password (Settings → Privacy and security → App passwords). Recommended; this is the main discovery source besides HN.
-   - `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`: Reddit now requires approval for API access under its Responsible Builder Policy, and blocks anonymous requests from GitHub's servers. Add these only if you get approved.
+2. **Secrets:** add each one under **Settings → Secrets and variables → Actions → New repository secret** (see [Set up the API keys](#set-up-the-api-keys) below). Every source is optional and skipped if its key is missing.
 3. **Public dashboard:** at https://share.streamlit.io, deploy this repo with main file `app/streamlit_app.py`. It uses `app/requirements.txt` and re-reads the committed marts hourly.
+
+## Set up the API keys
+
+All free, no credit card. For local runs put them in `.env`; for the daily GitHub Action add them as repository secrets with the same names.
+
+### Bluesky (`BSKY_HANDLE`, `BSKY_APP_PASSWORD`)
+1. Create a free account at https://bsky.app (a throwaway account is fine).
+2. In the app, go to **Settings → Privacy and security → App passwords → Add App Password**. Name it `trendscope` and copy the password (looks like `abcd-efgh-ijkl-mnop`). Don't use your real login password.
+3. `BSKY_HANDLE` is your handle without the @, e.g. `yourname.bsky.social`.
+
+### YouTube Shorts (`YOUTUBE_API_KEY`)
+1. Go to https://console.cloud.google.com and create a project (e.g. `trendscope`). No billing account is needed.
+2. **APIs & Services → Library**, search **YouTube Data API v3**, click **Enable**.
+3. **APIs & Services → Credentials → Create credentials → API key**. Copy it.
+4. Recommended: click the key → **API restrictions → Restrict key → YouTube Data API v3** → Save.
+
+Each run uses about 1,500 of the 10,000 free daily quota units (13 Shorts searches at 100 units each, plus view-count lookups at 1 unit per 50 videos). Edit `youtube_queries` in `config/sources.yaml` to change the searches; the code caps a run at 40 searches. View growth per Short is in the dbt model `fct_youtube_view_growth`.
+
+### Add them to GitHub
+Repo → **Settings → Secrets and variables → Actions → New repository secret**, once per name: `BSKY_HANDLE`, `BSKY_APP_PASSWORD`, `YOUTUBE_API_KEY`. Then **Actions → daily-trend-run → Run workflow** to pull data right away.
+
+### Reddit (`REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`), optional
+Reddit now requires approval for API access under its Responsible Builder Policy and blocks anonymous requests from GitHub's servers. Apply at https://www.reddit.com/prefs/apps only if you want to; everything works without it.
 
 ## Project layout
 

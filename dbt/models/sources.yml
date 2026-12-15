@@ -12,6 +12,10 @@ sources:
         description: Hacker News stories from the Algolia API.
       - name: bsky_posts
         description: Bluesky posts matching each category's search queries.
+      - name: youtube_posts
+        description: YouTube Shorts from each category's searches, plus the US trending chart.
+      - name: yt_video_stats
+        description: One views/likes/comments snapshot per video per run.
       - name: wiki_pageviews
         description: Daily Wikipedia pageviews for watchlist articles. Overlapping windows across runs.
       - name: wiki_top

@@ -16,7 +16,7 @@ from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 
 from . import storage
 from .config import DBT_DIR
-from .ingest import bluesky, google_trends, hackernews, reddit, wikipedia
+from .ingest import bluesky, google_trends, hackernews, reddit, wikipedia, youtube
 from .ml import score
 
 log = logging.getLogger(__name__)
@@ -55,6 +55,27 @@ def hn_posts(context):
           description="Bluesky posts for each category's search queries (needs BSKY_HANDLE/APP_PASSWORD).")
 def bsky_posts(context):
     return _land(context, "bsky_posts", bluesky.ingest)
+
+
+@dg.multi_asset(
+    outs={
+        "youtube_posts": dg.AssetOut(key_prefix="raw", description="YouTube Shorts titles/tags per category search, plus US trending."),
+        "yt_video_stats": dg.AssetOut(key_prefix="raw", description="Views/likes snapshot per video per run, for view growth."),
+    },
+    group_name="ingest", compute_kind="python", can_subset=False,
+)
+def youtube_shorts(context):
+    """YouTube Data API v3 (needs YOUTUBE_API_KEY). Uses ~1,500 of the 10,000 free daily quota units."""
+    storage.ensure_schemas()
+    try:
+        posts, stats = youtube.ingest()
+    except Exception as e:  # noqa: BLE001
+        context.log.warning(f"youtube: source failed, skipping this run: {e}")
+        posts, stats = pd.DataFrame(), pd.DataFrame()
+    storage.write_raw("youtube_posts", posts)
+    storage.write_raw("yt_video_stats", stats)
+    yield dg.MaterializeResult(asset_key=["raw", "youtube_posts"], metadata={"rows": len(posts)})
+    yield dg.MaterializeResult(asset_key=["raw", "yt_video_stats"], metadata={"rows": len(stats)})
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
@@ -127,7 +148,7 @@ def leaderboard_not_empty(leaderboard: pd.DataFrame) -> dg.AssetCheckResult:
 daily_job = dg.define_asset_job("daily_refresh", selection=dg.AssetSelection.all())
 
 defs = dg.Definitions(
-    assets=[reddit_posts, hn_posts, bsky_posts, wiki_pageviews, wiki_top, gtrends,
+    assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, wiki_pageviews, wiki_top, gtrends,
             dbt_models, trend_scores, leaderboard, wiki_breakouts],
     asset_checks=[leaderboard_not_empty],
     jobs=[daily_job],

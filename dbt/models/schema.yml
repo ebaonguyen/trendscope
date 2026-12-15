@@ -10,7 +10,7 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: [reddit, hackernews, bluesky]
+                values: [reddit, hackernews, bluesky, youtube]
       - name: post_date
         data_tests: [not_null]
 
@@ -33,3 +33,14 @@ models:
 
   - name: fct_wiki_top_daily
     description: Daily views of trending Wikipedia articles.
+
+  - name: stg_yt_video_stats
+    columns:
+      - name: video_id
+        data_tests: [not_null]
+
+  - name: fct_youtube_view_growth
+    description: Per video, views gained per day between its first and latest snapshot.
+    columns:
+      - name: video_id
+        data_tests: [unique, not_null]

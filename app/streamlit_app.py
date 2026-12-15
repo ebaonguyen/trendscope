@@ -20,9 +20,9 @@ st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
 
 # Fixed color per source (identity follows the source, never its rank).
 SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00b894",
-                 "google_trends": "#6a4ce2", "bluesky": "#ee7fac"}
+                 "google_trends": "#6a4ce2", "bluesky": "#ee7fac", "youtube": "#ec4647"}
 SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia",
-                 "google_trends": "Google Trends", "bluesky": "Bluesky"}
+                 "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube"}
 SERIES_1 = "#257de0"
 
 
@@ -40,7 +40,7 @@ if board.empty:
     st.info("No data yet. Run `make run` (or the daily GitHub Action) to build the marts.")
     st.stop()
 as_of = pd.to_datetime(board["as_of"].iloc[0]).date()
-st.caption(f"Emerging consumer, meme, and food trends from Reddit, Bluesky, Hacker News, Wikipedia and Google Trends. "
+st.caption(f"Emerging consumer, meme, and food trends from Reddit, Bluesky, YouTube Shorts, Hacker News, Wikipedia and Google Trends. "
            f"Data through **{as_of:%b %d, %Y}**, refreshed daily.")
 if os.environ.get("TRENDSCOPE_ROOT"):
     st.warning("Showing data from TRENDSCOPE_ROOT, which may be synthetic demo data.")
