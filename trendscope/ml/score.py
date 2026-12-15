@@ -220,10 +220,12 @@ def _sample_posts(board, posts, per_source=2, per_term=6):
 
 def _append_history(board):
     """Keep each day's leaderboard so the dashboard can show rank changes."""
+    if board.empty:  # a quiet day: nothing to add (and an empty board lacks these columns)
+        return
     path = storage.MARTS_DIR / "leaderboard_history.parquet"
     cols = ["as_of", "term", "category", "trend_score", "topic"]
     hist = pd.read_parquet(path) if path.exists() else pd.DataFrame(columns=cols)
-    hist = hist[hist["as_of"] != board["as_of"].iloc[0]] if not board.empty else hist
+    hist = hist[hist["as_of"] != board["as_of"].iloc[0]]
     pd.concat([hist, board[cols]], ignore_index=True).to_parquet(path, index=False)
 
 
