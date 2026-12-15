@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import html
+import math
 import re
 
 import pandas as pd
@@ -219,3 +220,91 @@ def games_strip(games_movers: pd.DataFrame, games_now: pd.DataFrame, visuals: pd
     else:
         return "", ""
     return title, _strip(items)
+
+
+# ---------- Trend charts ----------
+INK, INK_2, GRID, MUTED = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+
+
+def stage(velocity, accel, is_new, rising: float = 0.32) -> str:
+    """Where a term is in its life: rising = growth past the leaderboard's +25% bar (log2 0.32)."""
+    if not pd.isna(is_new) and bool(is_new):
+        return "New"
+    if velocity >= rising:
+        return "Accelerating" if accel > 0 else "Peaking"
+    return "Fading" if velocity <= -rising else "Steady"
+
+
+def momentum_map(scores: pd.DataFrame, on_board: set, min_z: float = 1.5, rising: float = 0.32):
+    """Growth vs how unusual the jump is, for every scored series. Top-right = clear risers;
+    high growth with a low z-score is a noisy series; high volume but flat sits on the x axis."""
+    import plotly.graph_objects as go
+
+    if scores.empty:
+        return None
+    d = scores.assign(
+        x=scores["zscore"].clip(-3, 10), y=scores["velocity"].clip(-2, 5),
+        growth=[growth_label(v, n)[0] for v, n in zip(scores["velocity"], scores["is_new"], strict=False)],
+        stage=[stage(v, a, n, rising) for v, a, n in zip(scores["velocity"], scores["accel"], scores["is_new"],
+                                                         strict=False)],
+        hit=scores["term"].isin(on_board))
+    fig = go.Figure()
+    for hit, color, name in [(False, MUTED, "Other scored terms"), (True, "#257de0", "On the leaderboard")]:
+        p = d[d["hit"] == hit]
+        fig.add_trace(go.Scatter(
+            x=p["x"], y=p["y"], mode="markers", name=name,
+            marker=dict(size=10, color=color, line=dict(width=2, color="white")),
+            customdata=p[["term", "category", "source", "growth", "zscore", "stage"]],
+            hovertemplate="<b>%{customdata[0]}</b> · %{customdata[1]}<br>%{customdata[2]}<br>"
+                          "growth %{customdata[3]} · z-score %{customdata[4]:.1f}<br>%{customdata[5]}<extra></extra>"))
+    # Name only the clear risers; points that land on the same spot share one label.
+    top = d[d["hit"] & (d["x"] >= min_z) & (d["y"] >= rising)]
+    for i, ((x, y), g) in enumerate(top.groupby([top["x"].round(1), top["y"].round(1)])):
+        fig.add_annotation(x=x, y=y, text=", ".join(sorted(set(g["term"]))), showarrow=False,
+                           yshift=14 if i % 2 == 0 else -14,  # alternate above/below so neighbours don't collide
+                           xanchor="right" if x > 8 else "center", font=dict(color=INK, size=11))
+    # Thresholds the leaderboard uses, as recessive guides.
+    fig.add_vline(x=min_z, line=dict(color=MUTED, width=1, dash="dot"))
+    fig.add_hline(y=rising, line=dict(color=MUTED, width=1, dash="dot"))
+    fig.add_annotation(x=10, y=rising, text="clear risers ↗", showarrow=False, xanchor="right", yanchor="bottom",
+                       font=dict(color=INK_2, size=12))
+    ticks = [-0.5, 0, 0.25, 1, 3, 15, 31]
+    fig.update_layout(
+        height=440, margin=dict(l=0, r=10, t=10, b=0), plot_bgcolor="white",
+        legend=dict(orientation="h", y=-0.15), hovermode="closest",
+        xaxis=dict(title="How unusual the jump is (z-score, capped at 10)", gridcolor=GRID, zeroline=False),
+        yaxis=dict(title="Growth vs previous 4 weeks", gridcolor=GRID, zeroline=False,
+                   tickvals=[math.log2(1 + g) for g in ticks],
+                   ticktext=["-50%", "0%", "+25%", "+100%", "4×", "16×", "32×+"]))
+    return fig
+
+
+def takeoff_heatmap(ts: pd.DataFrame, terms: list[str], days: int = 45):
+    """Each row is a term's daily activity as a share of its own peak, so you can see the day it
+    took off regardless of source units."""
+    import plotly.graph_objects as go
+
+    if ts.empty or not terms:
+        return None
+    rows = {}
+    for t in terms:
+        s = ts[ts["term"] == t]
+        if s.empty:
+            continue
+        rows[t] = s.groupby(pd.to_datetime(s["date"]))["value"].sum()
+    if not rows:
+        return None
+    m = pd.DataFrame(rows).T
+    m = m.reindex(columns=pd.date_range(m.columns.max() - pd.Timedelta(days=days - 1), m.columns.max()))
+    # Missing days: zero for post sources (nobody posted), blank otherwise.
+    text_terms = set(ts.loc[ts["docs"].notna(), "term"]) if "docs" in ts else set()
+    m.loc[m.index.isin(text_terms)] = m.loc[m.index.isin(text_terms)].fillna(0)
+    share = m.div(m.max(axis=1).replace(0, 1), axis=0)
+    fig = go.Figure(go.Heatmap(
+        z=share.values, x=share.columns, y=share.index, zmin=0, zmax=1, xgap=2, ygap=2,
+        colorscale=[[0, "#f3f7fd"], [1, "#0d4ea6"]], customdata=m.values,
+        colorbar=dict(title=dict(text="share of peak", side="right"), tickformat=".0%", thickness=10),
+        hovertemplate="<b>%{y}</b> %{x|%b %d}<br>%{z:.0%} of its peak (raw %{customdata:,.0f})<extra></extra>"))
+    fig.update_layout(height=max(220, 28 * len(share) + 80), margin=dict(l=0, r=0, t=10, b=0),
+                      plot_bgcolor="white", yaxis=dict(autorange="reversed"))
+    return fig

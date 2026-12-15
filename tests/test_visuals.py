@@ -74,3 +74,18 @@ def test_glance_cards_escape_and_fall_back():
     assert glance.growth_label(5.0) == ("▲ 32×", False)
     assert glance.growth_label(5.0, pd.Series([True]).iloc[0]) == ("NEW", True)   # numpy bool from parquet
     assert 'href=""' not in glance._strip([{"title": "g", "link": float("nan")}])
+
+
+def test_stage_and_charts():
+    assert glance.stage(1.0, 0.5, False) == "Accelerating"
+    assert glance.stage(1.0, -0.5, False) == "Peaking"
+    assert glance.stage(-1.0, 0, False) == "Fading"
+    assert glance.stage(0.1, 0, False) == "Steady"
+    assert glance.stage(0.1, 0, True) == "New"
+    scores = pd.DataFrame({"term": ["a", "b"], "category": "x", "source": "bluesky", "velocity": [1.0, 0.0],
+                           "zscore": [3.0, 1e6], "accel": [1.0, 0.0], "is_new": [False, True]})
+    assert glance.momentum_map(scores, {"a"}).data[0].x.max() == 10    # huge z-scores are capped
+    ts = pd.DataFrame({"date": pd.to_datetime(["2026-12-01", "2026-12-03"]), "source": "bluesky",
+                       "term": "a", "value": [2.0, 4.0], "docs": [1.0, 2.0]})
+    z = glance.takeoff_heatmap(ts, ["a"]).data[0].z
+    assert z[0][-1] == 1 and z[0][-2] == 0                             # a missing post day is zero

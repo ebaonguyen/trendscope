@@ -174,15 +174,30 @@ with right:
         label = SOURCE_LABELS.get(r.source, r.source)
         st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
-tab_details, tab_yt, tab_games, tab_wiki, tab_sources = st.tabs(
-    ["Details", "YouTube Shorts", "Games", "Watchlist", "Data sources"])
+tab_details, tab_map, tab_yt, tab_games, tab_wiki, tab_sources = st.tabs(
+    ["Details", "Trend map", "YouTube Shorts", "Games", "Watchlist", "Data sources"])
 
 with tab_details:
-    cols = [c for c in ["term", "category", "trend_score", "vs_yesterday", "related", "sources", "velocity",
+    _accel = view["term"].map(wiki_scores.groupby("term")["accel"].max()).fillna(0) if not wiki_scores.empty else 0
+    view["stage"] = [glance.stage(v, a, n) for v, a, n in zip(view["velocity"], _accel, view["is_new"], strict=False)]
+    cols = [c for c in ["term", "category", "stage", "trend_score", "vs_yesterday", "related", "sources", "velocity",
                         "zscore", "recent_docs", "is_new", "anomaly", "gt_confirmed"] if c in view]
     st.dataframe(view[cols], width="stretch", hide_index=True,
                  column_config={"trend_score": st.column_config.ProgressColumn("trend score", min_value=0,
                                                                                max_value=100, format="%.1f")})
+
+with tab_map:
+    _scored = wiki_scores[wiki_scores["category"].isin(picked)] if not wiki_scores.empty else wiki_scores
+    _fig = glance.momentum_map(_scored, set(board["term"]))
+    if _fig:
+        st.markdown("**Momentum map**: every scored term. Top right = growing fast *and* unusual for that term; "
+                    "dotted lines are the leaderboard's bars (+25% growth, z-score 1.5).")
+        st.plotly_chart(_fig, width="stretch")
+    _fig = glance.takeoff_heatmap(ts, view["term"].head(15).tolist())
+    if _fig:
+        st.markdown("**Take-off heatmap**: each leaderboard term's daily activity as a share of its own peak, "
+                    "so you can see the day it took off.")
+        st.plotly_chart(_fig, width="stretch")
 
 with tab_yt:
     if shorts.empty:
