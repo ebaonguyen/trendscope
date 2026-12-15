@@ -67,7 +67,9 @@ if os.environ.get("TRENDSCOPE_ROOT"):
     st.warning("Showing data from TRENDSCOPE_ROOT, which may be synthetic demo data.")
 
 cats = sorted(board["category"].unique())
-all_sources = sorted({s for row in board["sources"] for s in row})
+# Every source that has collected data, not only those with scored trends yet.
+scored_sources = {s for row in board["sources"] for s in row}
+all_sources = sorted(scored_sources | (set(status["source"]) if not status.empty else set()))
 f1, f2, f3, f4 = st.columns([3, 3, 1, 1])
 picked = f1.multiselect("Categories", cats, default=cats, format_func=lambda c: c.replace("_", " ").title())
 picked_sources = f2.multiselect("Sources", all_sources, default=all_sources,
@@ -77,6 +79,14 @@ group_topics = f3.toggle("Group into topics", value=True, help="Collapse related
 new_only = f4.toggle("Brand-new only", value=False)
 
 view = board[board["category"].isin(picked) & board["sources"].map(lambda xs: bool(set(xs) & set(picked_sources)))]
+_status = status.set_index("source")["status"].to_dict() if not status.empty else {}
+_waiting = [x for x in picked_sources if x not in scored_sources]
+if _waiting:
+    _tab_for = {"youtube": "YouTube Shorts", "youtube_views": "YouTube Shorts", "steam_players": "Games",
+                "steam_charts": "Games", "twitch_viewers": "Games", "wikipedia": "Wikipedia"}
+    st.info("No leaderboard terms yet from: " + "; ".join(
+        f"{SOURCE_LABELS.get(x, x)}: {_status.get(x, 'no rising terms today')}"
+        + (f", see the {_tab_for[x]} tab" if x in _tab_for else "") for x in _waiting))
 if new_only:
     view = view[view["is_new"]]
 if group_topics:
