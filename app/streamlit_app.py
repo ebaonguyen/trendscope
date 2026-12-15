@@ -21,10 +21,14 @@ st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
 # Fixed color per source (identity follows the source, never its rank).
 SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00b894",
                  "google_trends": "#6a4ce2", "bluesky": "#ee7fac", "youtube": "#ec4647",
-                 "youtube_views": "#008a17"}
+                 "youtube_views": "#008a17", "steam_players": "#f2a600", "steam_charts": "#f2a600",
+                 "twitch_viewers": "#6a4ce2"}
+# Sources that share a hue get a line style too, so color is never the only cue.
+SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash"}
 SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia",
                  "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube Shorts",
-                 "youtube_views": "YouTube views"}
+                 "youtube_views": "YouTube views", "steam_players": "Steam players",
+                 "steam_charts": "Steam charts", "twitch_viewers": "Twitch viewers"}
 SERIES_1 = "#257de0"
 
 
@@ -36,14 +40,15 @@ def load(name: str) -> pd.DataFrame:
 
 board, ts, posts = load("leaderboard"), load("timeseries"), load("sample_posts")
 wiki, history = load("wiki_breakouts"), load("leaderboard_history")
-shorts = load("youtube_top_shorts")
+shorts, games = load("youtube_top_shorts"), load("games_movers")
+status = load("source_status")
 
 st.title("TrendScope")
 if board.empty:
     st.info("No data yet. Run `make run` (or the daily GitHub Action) to build the marts.")
     st.stop()
 as_of = pd.to_datetime(board["as_of"].iloc[0]).date()
-st.caption(f"Emerging consumer, meme, and food trends from Reddit, Bluesky, YouTube Shorts, Hacker News, Wikipedia and Google Trends. "
+st.caption(f"Emerging consumer, meme, and food trends from Reddit, Bluesky, YouTube Shorts, Hacker News, Steam, Twitch, Wikipedia and Google Trends. "
            f"Data through **{as_of:%b %d, %Y}**, refreshed daily.")
 if os.environ.get("TRENDSCOPE_ROOT"):
     st.warning("Showing data from TRENDSCOPE_ROOT, which may be synthetic demo data.")
@@ -112,7 +117,7 @@ with right:
             base = g["value"].head(max(len(g) // 2, 1)).mean() or 1
             fig2.add_trace(go.Scatter(
                 x=g["date"], y=g["value"] / base * 100, mode="lines", name=SOURCE_LABELS.get(src, src),
-                line=dict(width=2, color=SOURCE_COLORS.get(src, "#666666")),
+                line=dict(width=2, color=SOURCE_COLORS.get(src, "#666666"), dash=SOURCE_DASH.get(src, "solid")),
                 hovertemplate="%{x|%b %d}: %{y:.0f}<extra>" + SOURCE_LABELS.get(src, src) + "</extra>"))
         fig2.update_layout(height=300, margin=dict(l=0, r=0, t=10, b=0), hovermode="x unified",
                            yaxis_title="Index (early avg = 100)", plot_bgcolor="white",
@@ -132,6 +137,23 @@ st.dataframe(view[cols], width="stretch", hide_index=True,
              column_config={"trend_score": st.column_config.ProgressColumn("trend score", min_value=0, max_value=100,
                                                                            format="%.1f")})
 
+if not games.empty:
+    st.subheader("Games on the rise")
+    st.caption("Steam concurrent players, Twitch viewers and Steam store chart positions, last 3 days vs the 28 before.")
+    g = games.assign(source=games["source"].map(lambda x: SOURCE_LABELS.get(x, x)),
+                     growth=(2 ** games["velocity"] - 1))
+    st.dataframe(
+        g[["term", "source", "recent_mean", "baseline_mean", "growth", "zscore", "emergence_score"]],
+        width="stretch", hide_index=True,
+        column_config={
+            "term": "game",
+            "recent_mean": st.column_config.NumberColumn("now (avg/day)", format="%d"),
+            "baseline_mean": st.column_config.NumberColumn("before (avg/day)", format="%d"),
+            "growth": st.column_config.NumberColumn("growth", format="percent"),
+            "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
+            "emergence_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.1f"),
+        })
+
 if not shorts.empty:
     st.subheader("YouTube Shorts gaining views fastest")
     st.dataframe(
@@ -149,6 +171,12 @@ if not wiki.empty:
         st.dataframe(wiki[["term", "recent_mean", "baseline_mean", "velocity", "zscore", "emergence_score"]]
                      .rename(columns={"recent_mean": "views/day now", "baseline_mean": "views/day before"}),
                      width="stretch", hide_index=True)
+
+if not status.empty:
+    with st.expander("Data sources"):
+        st.caption("New sources warm up for 10 days of data before their trends are scored.")
+        st.dataframe(status.assign(source=status["source"].map(lambda x: SOURCE_LABELS.get(x, x)))
+                     [["source", "days_of_history", "status"]], width="stretch", hide_index=True)
 
 with st.expander("How the score works"):
     st.markdown("""

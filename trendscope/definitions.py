@@ -16,7 +16,7 @@ from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 
 from . import storage
 from .config import DBT_DIR
-from .ingest import bluesky, google_trends, hackernews, reddit, wikipedia, youtube
+from .ingest import bluesky, google_trends, hackernews, reddit, steam, twitch, wikipedia, youtube
 from .ml import score
 
 log = logging.getLogger(__name__)
@@ -54,7 +54,15 @@ def hn_posts(context):
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
           description="Bluesky posts for each category's search queries (needs BSKY_HANDLE/APP_PASSWORD).")
 def bsky_posts(context):
-    return _land(context, "bsky_posts", bluesky.ingest)
+    # Search can reach back in time, so the first run with credentials backfills 4 weeks.
+    marker = storage.RAW_DIR / "bsky_posts" / "_backfilled"
+
+    def fetch():
+        df = bluesky.ingest(backfill_days=0 if marker.exists() else 28)
+        if not df.empty and not marker.exists():
+            marker.write_text("bluesky backfill done\n")
+        return df
+    return _land(context, "bsky_posts", fetch)
 
 
 @dg.multi_asset(
@@ -76,6 +84,34 @@ def youtube_shorts(context):
         posts, stats = pd.DataFrame(), pd.DataFrame()
     yield dg.MaterializeResult(asset_key=["raw", "youtube_posts"], metadata={"rows": len(posts)})
     yield dg.MaterializeResult(asset_key=["raw", "yt_video_stats"], metadata={"rows": len(stats)})
+
+
+@dg.multi_asset(
+    outs={
+        "steam_players": dg.AssetOut(key_prefix="raw", description="Concurrent players, Steam's most-played games."),
+        "steam_featured": dg.AssetOut(key_prefix="raw", description="Steam store top sellers / new releases."),
+        "steam_apps": dg.AssetOut(key_prefix="raw", description="App id -> name cache."),
+    },
+    group_name="ingest", compute_kind="python", can_subset=False,
+)
+def steam_charts(context):
+    """Steam Web API + store endpoints. No key needed."""
+    storage.ensure_schemas()
+    try:
+        frames = steam.ingest()
+        for name, df in frames.items():
+            storage.write_raw(name, df)
+    except Exception as e:  # noqa: BLE001
+        context.log.warning(f"steam: source failed, skipping this run: {e}")
+        frames = {}
+    for name in ("steam_players", "steam_featured", "steam_apps"):
+        yield dg.MaterializeResult(asset_key=["raw", name], metadata={"rows": len(frames.get(name, ()))})
+
+
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="Twitch top games and live viewers (needs TWITCH_CLIENT_ID/SECRET).")
+def twitch_games(context):
+    return _land(context, "twitch_games", twitch.ingest)
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
@@ -166,7 +202,7 @@ score_job = dg.define_asset_job("score_only", selection=dg.AssetSelection.groups
                                 description="Only the ML step, on the current warehouse.")
 
 defs = dg.Definitions(
-    assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, wiki_pageviews, wiki_top, gtrends,
+    assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, wiki_pageviews, wiki_top, gtrends,
             dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts],
     asset_checks=[leaderboard_not_empty],
     jobs=[daily_job, ingest_job, transform_job, score_job],

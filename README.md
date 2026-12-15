@@ -1,6 +1,6 @@
 # TrendScope
 
-**Spots emerging trends in consumer products, memes, and food (think Labubu, squishies, magnetic keyboard switches, Dubai chocolate) before they peak.**
+**Spots emerging trends in consumer products, memes, food, and video games (think Labubu, squishies, magnetic keyboard switches, Dubai chocolate, the next breakout indie game) before they peak.**
 
 An end-to-end data engineering + ML project built only on free tools that are standard in industry:
 
@@ -19,8 +19,10 @@ An end-to-end data engineering + ML project built only on free tools that are st
  Bluesky ┤   Dagster ingest assets   ┌──────────────────────────────────────────────┐   ┌───────────────────────────┐
  YouTube ┤ ──► data/raw/<src>/*.parquet ─► stg_posts ─► int_post_terms (py) ─► int_term_daily ┐   │ trend_scores              │
  HN/Wiki ┤                           │  stg_wiki_pageviews ───────────────────────────┼─► fct_term_signals ─► leaderboard (+MLflow) │──► Streamlit
- GTrends ┘                           │  stg_gtrends ──────────────────────────────────┘   │ wiki_breakouts            │──► Superset
-                                     └──────────────── dbt tests = Dagster asset checks ┘   └───────────────────────────┘
+ GTrends ┤                           │  stg_gtrends ──────────────────────────────────┤   │ wiki_breakouts            │──► Superset
+ Steam   ┤                           │  int_game_signals (Steam players + charts, ────┘   │ games_movers, top Shorts  │
+ Twitch  ┘                           │                    Twitch viewers)             │   └───────────────────────────┘
+                                     └──────────────── dbt tests = Dagster asset checks ┘
 ```
 
 ---
@@ -129,14 +131,14 @@ docker compose down               # stop
 
 | Stage | What happens | Code |
 |---|---|---|
-| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN and 90 days of Wikipedia. | `trendscope/ingest/`, `trendscope/definitions.py` |
+| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Steam (concurrent players for the top 100 games, top sellers, new releases), Twitch (top 50 games by live viewers), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN and 90 days of Wikipedia. | `trendscope/ingest/`, `trendscope/definitions.py` |
 | **Land** | One small Parquet file per source per day under `data/raw/`, committed to git. | `trendscope/storage.py` |
-| **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams (a dbt **Python model**), computes each term's daily mentions per 1,000 posts and how fast the YouTube Shorts mentioning it gain views (`int_youtube_term_velocity`, from daily view snapshots), and unions everything into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
+| **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams (a dbt **Python model**), computes each term's daily mentions per 1,000 posts and how fast the YouTube Shorts mentioning it gain views (`int_youtube_term_velocity`, from daily view snapshots). Steam players, Twitch viewers and Steam chart positions become daily signals for the games category (`int_game_signals`). Everything is unioned into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
 | **Score** | For each term and source: last 3 days vs the 28 before. **velocity** (log2 growth), **z-score** against the term's own noise, **acceleration**, **novelty**, plus an **Isolation Forest** outlier flag. These blend into an `emergence_score`, boosted when several sources agree. | `trendscope/ml/scoring.py` |
 | **Confirm** | Top discovered terms are checked on Google Trends (`gt_confirmed`). | `trendscope/ml/score.py` |
 | **Cluster** | Related terms (e.g. "labubu", "pop mart", "blind box") are grouped into topics: TF-IDF of the posts that mention each term → agglomerative clustering on cosine distance. | `trendscope/ml/clustering.py` |
 | **Track** | Each run logs parameters, metrics (series scored, anomaly rate, top score, topics) and the leaderboard to MLflow (`data/mlflow.db`). | `trendscope/ml/score.py` |
-| **Serve** | Marts exported to `data/marts/*.parquet` for Streamlit (filter by category and source, per-term charts, example posts from each source, fastest-growing Shorts); Superset queries the DuckDB warehouse directly. | `app/streamlit_app.py`, `docker-compose.yml` |
+| **Serve** | Marts exported to `data/marts/*.parquet` for Streamlit (filter by category and source, per-term charts, example posts from each source, games on the rise, fastest-growing Shorts); Superset queries the DuckDB warehouse directly. | `app/streamlit_app.py`, `docker-compose.yml` |
 
 Change categories, subreddits, Bluesky queries, Wikipedia articles, Google Trends seeds or detection windows in **`config/sources.yaml`**.
 
@@ -161,10 +163,20 @@ All free, no credit card. For local runs put them in `.env`; for the daily GitHu
 3. **APIs & Services → Credentials → Create credentials → API key**. Copy it.
 4. Recommended: click the key → **API restrictions → Restrict key → YouTube Data API v3** → Save.
 
-Each run uses about 1,500 of the 10,000 free daily quota units (13 Shorts searches at 100 units each, plus view-count lookups at 1 unit per 50 videos). Edit `youtube_queries` in `config/sources.yaml` to change the searches; the code caps a run at 40 searches. View growth per Short is in the dbt model `fct_youtube_view_growth`.
+Each run uses about 1,700 of the 10,000 free daily quota units (15 Shorts searches at 100 units each, plus view-count lookups at 1 unit per 50 videos). Edit `youtube_queries` in `config/sources.yaml` to change the searches; the code caps a run at 40 searches. View growth per Short is in the dbt model `fct_youtube_view_growth`.
+
+### Steam (no key needed)
+Works out of the box. Each run records concurrent players for Steam's 100 most-played games plus the store's top sellers and new releases. Settings are under `games.steam` in `config/sources.yaml`.
+
+### Twitch (`TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`)
+1. Log in at https://dev.twitch.tv/console (any Twitch account; turn on two-factor auth if it asks).
+2. **Applications → Register Your Application**. Name: `trendscope`, OAuth Redirect URL: `http://localhost`, Category: **Analytics Tool**, Client Type: **Confidential**. Click **Create**.
+3. Click **Manage** on the app: copy the **Client ID**, then **New Secret** and copy the **Client Secret**.
+
+Each run makes 51 calls (top 50 games + their live streams); the limit is 800 per minute.
 
 ### Add them to GitHub
-Repo → **Settings → Secrets and variables → Actions → New repository secret**, once per name: `BSKY_HANDLE`, `BSKY_APP_PASSWORD`, `YOUTUBE_API_KEY`. Then **Actions → daily-trend-run → Run workflow** to pull data right away.
+Repo → **Settings → Secrets and variables → Actions → New repository secret**, once per name: `BSKY_HANDLE`, `BSKY_APP_PASSWORD`, `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`. Then **Actions → daily-trend-run → Run workflow** to pull data right away.
 
 ### Reddit (`REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`), optional
 Reddit now requires approval for API access under its Responsible Builder Policy and blocks anonymous requests from GitHub's servers. Apply at https://www.reddit.com/prefs/apps only if you want to; everything works without it.
@@ -185,7 +197,8 @@ data/raw, data/marts         committed data (warehouse.duckdb is rebuilt, not co
 
 ## Notes and limits
 
-* Reddit and Bluesky listings only reach back a short way, so text-based history builds up day by day; scores sharpen after the first week or two. HN and Wikipedia backfill on day one.
+* **Warm-up:** a source is only scored once it has 10 days of real data (see the *Data sources* panel in the dashboard). Hacker News, Wikipedia and Bluesky backfill on their first run (45, 90 and 28 days); YouTube, Steam and Twitch can't look back, so they build history day by day and switch on after about 10 daily runs.
+* **Search bias:** Bluesky and YouTube posts are found by searching `bluesky_queries` / `youtube_queries`, so those words are excluded as trends for those sources. A word counts once per account per day, so one bot repeating it doesn't make a trend.
 * Google Trends via `pytrends` is unofficial and often rate-limited from cloud IPs; failures are logged and skipped.
 * Scores are relative signals for ranking, not forecasts.
 

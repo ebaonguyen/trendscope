@@ -15,6 +15,11 @@ select
     source,
     category,
     channel,
+    -- who posted it, so one account spamming a word counts once (see int_term_daily)
+    case source
+        when 'bluesky' then regexp_extract(url, 'profile/([^/]+)/', 1)
+        when 'youtube' then channel
+    end                                  as author,
     created_at,
     cast(created_at as date)             as post_date,
     coalesce(title, '')                  as title,

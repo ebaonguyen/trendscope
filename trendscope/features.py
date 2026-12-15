@@ -17,6 +17,10 @@ DOMAIN_STOP = {
     "please", "thanks", "vs", "hn", "show", "ask", "tell", "im", "i'm", "it's", "don't",
     "can't", "i've", "what's", "that's", "doesn't", "isn't", "didn't", "post", "rant",
     "update", "favorite", "found", "recommendations", "recommendation", "help!", "2025", "2026",
+    # social / video boilerplate
+    "shorts", "short", "ytshorts", "youtubeshorts", "fyp", "foryou", "foryoupage", "viral", "trending",
+    "subscribe", "video", "videos", "youtube", "tiktok", "reels", "watch", "channel", "comment",
+    "https", "http", "www", "com", "bsky", "social",
 }
 STOP = set(ENGLISH_STOP_WORDS) | DOMAIN_STOP
 
@@ -24,7 +28,8 @@ STOP = set(ENGLISH_STOP_WORDS) | DOMAIN_STOP
 def tokenize(text: str) -> list[str]:
     toks = [t.strip(".'-") for t in TOKEN.findall(text.lower())]
     # Keep tokens with at least one letter, so version numbers like '6.3' aren't trends.
-    return [t for t in toks if len(t) > 2 and t not in STOP and any(c.isalpha() for c in t)]
+    # Skip domains/URLs (anything with a dot), they're link spam, not trends.
+    return [t for t in toks if len(t) > 2 and t not in STOP and "." not in t and any(c.isalpha() for c in t)]
 
 
 def extract_terms(text: str) -> set[str]:

@@ -38,6 +38,21 @@ categories:
     bluesky_queries: ["skincare", "sneakers", "viral makeup"]
     youtube_queries: ["viral skincare", "sneaker unboxing"]
 
+  games:
+    subreddits: [gaming, pcgaming, NintendoSwitch, indiegaming]
+    bluesky_queries: ["new game", "indie game"]
+    youtube_queries: ["gaming clip", "new game"]
+    wikipedia: []
+    google_trends: []
+
+# Steam (no key) and Twitch (free app credentials) feed the games category directly.
+games:
+  steam:
+    most_played: 100                      # top N games by concurrent players
+    featured_lists: [top_sellers, new_releases]
+  twitch:
+    top_games: 50                         # 51 API calls per run; limit is 800/minute
+
 # Hacker News is general tech news, so it gets its own category.
 hackernews:
   category: tech_news

@@ -14,7 +14,7 @@ def model(dbt, session):
     from trendscope.features import extract_terms
 
     posts = dbt.ref("stg_posts").df()
-    posts = posts[["post_id", "post_date", "source", "category", "score", "text"]]
+    posts = posts[["post_id", "post_date", "source", "category", "author", "score", "text"]]
     posts["term"] = posts["text"].map(lambda t: sorted(extract_terms(t)))
     out = posts.drop(columns="text").explode("term").dropna(subset=["term"])
     return out

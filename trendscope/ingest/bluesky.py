@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 import requests
@@ -31,32 +31,49 @@ def _session_token() -> str | None:
     return r.json()["accessJwt"]
 
 
-def ingest(limit: int = 100) -> pd.DataFrame:
+def _windows(backfill_days: int) -> list[tuple[str | None, str | None]]:
+    """(since, until) pairs: just 'latest' normally, or one window per day when backfilling."""
+    if not backfill_days:
+        return [(None, None)]
+    end = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    out = []
+    for d in range(backfill_days, -1, -1):
+        lo = end - timedelta(days=d)
+        out.append((lo.strftime("%Y-%m-%dT%H:%M:%SZ"), (lo + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")))
+    return out
+
+
+def ingest(limit: int = 100, backfill_days: int = 0) -> pd.DataFrame:
+    """Latest posts per query. With backfill_days, also one search per query per past day
+    (~17 queries x 28 days = ~480 calls, well under Bluesky's 3,000 per 5 minutes)."""
     token = _session_token()
     if not token:
         log.warning("bluesky: BSKY_HANDLE / BSKY_APP_PASSWORD not set, skipping")
         return pd.DataFrame()
     headers = {"Authorization": f"Bearer {token}"}
     rows = []
-    for category, cfg in categories().items():
-        for q in cfg.get("bluesky_queries", []):
-            data = get_json(f"{PDS}/app.bsky.feed.searchPosts", headers=headers, pause=0.5,
-                            params={"q": q, "sort": "latest", "limit": limit, "lang": "en"})
-            for p in (data or {}).get("posts", []):
-                rec = p.get("record", {})
-                rkey = p["uri"].rsplit("/", 1)[-1]
-                rows.append({
-                    "id": f"bsky_{p['cid']}",
-                    "source": "bluesky",
-                    "category": category,
-                    "channel": q,
-                    "created_at": pd.to_datetime(rec.get("createdAt") or p.get("indexedAt"), utc=True,
-                                                 errors="coerce") or datetime.now(UTC),
-                    "title": (rec.get("text") or "")[:300],
-                    "body": "",
-                    "score": int(p.get("likeCount", 0)) + int(p.get("repostCount", 0)),
-                    "num_comments": int(p.get("replyCount", 0)),
-                    "url": f"https://bsky.app/profile/{p['author']['handle']}/post/{rkey}",
-                })
+    searches = [(c, q, since, until) for c, cfg in categories().items() for q in cfg.get("bluesky_queries", [])
+                for since, until in _windows(backfill_days)]
+    for category, q, since, until in searches:
+        params = {"q": q, "sort": "latest", "limit": limit, "lang": "en"}
+        if since:
+            params.update(since=since, until=until)
+        data = get_json(f"{PDS}/app.bsky.feed.searchPosts", headers=headers, pause=0.3, params=params)
+        for p in (data or {}).get("posts", []):
+            rec = p.get("record", {})
+            rkey = p["uri"].rsplit("/", 1)[-1]
+            rows.append({
+                "id": f"bsky_{p['cid']}",
+                "source": "bluesky",
+                "category": category,
+                "channel": q,
+                "created_at": pd.to_datetime(rec.get("createdAt") or p.get("indexedAt"), utc=True,
+                                             errors="coerce") or datetime.now(UTC),
+                "title": (rec.get("text") or "")[:300],
+                "body": "",
+                "score": int(p.get("likeCount", 0)) + int(p.get("repostCount", 0)),
+                "num_comments": int(p.get("replyCount", 0)),
+                "url": f"https://bsky.app/profile/{p['author']['handle']}/post/{rkey}",
+            })
     df = pd.DataFrame(rows)
     return df.drop_duplicates("id") if not df.empty else df

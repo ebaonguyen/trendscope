@@ -54,7 +54,9 @@ def score_series(
 
     r_mean, b_mean = recent.mean(), base.mean()
     # Floor the std so a flat-zero baseline doesn't produce infinite z-scores.
-    b_std = base.std(ddof=0).clip(lower=max(0.5, float(base.stack().median() or 0) * 0.1))
+    # Floor each series' std (at 0.5, or 5% of its own baseline level) so a flat or
+    # all-zero baseline doesn't produce infinite z-scores.
+    b_std = np.maximum(base.std(ddof=0), np.maximum(0.05 * b_mean, 0.5))
     x = np.arange(len(recent))
     accel = pd.Series(np.polyfit(x, recent.values, 1)[0], index=grid.columns) if len(recent) > 1 else 0.0
 

@@ -43,10 +43,53 @@ def default_as_of() -> date:
     return datetime.now(UTC).date() - timedelta(days=1)
 
 
+QUERY_SOURCES = {"bluesky", "youtube", "youtube_views"}
+MIN_HISTORY_DAYS = 10  # a source needs this much history before its spikes mean anything
+
+
+def _query_terms() -> set[str]:
+    """Bluesky/YouTube posts are found by searching these words, so they appear in every
+    result and can't be trends there. Returns each query and each of its words."""
+    out = set()
+    for cfg in categories().values():
+        for q in cfg.get("bluesky_queries", []) + cfg.get("youtube_queries", []):
+            q = q.lower()
+            out.update({q, q.replace(" ", "")} | set(q.split()))  # "pop mart" also matches #popmart
+    return out
+
+
+def source_status(sig: pd.DataFrame, as_of: date) -> pd.DataFrame:
+    """Which sources have enough history to be scored (new sources 'warm up' first).
+
+    A day only counts if the source collected a real amount of data that day (at least a
+    quarter of its typical busy day). A few old posts that show up in search results
+    don't count as history.
+    """
+    cols = ["source", "first_date", "days_of_history", "status"]
+    if sig.empty:
+        return pd.DataFrame(columns=cols)
+    vol = (sig.assign(n=sig["docs"].fillna(1)).groupby(["source", "date"])["n"].sum().reset_index())
+    rows = []
+    for src, g in vol.groupby("source"):
+        busy = g["n"].quantile(0.9)
+        real = g[g["n"] >= 0.25 * busy]
+        days = int(real["date"].nunique())
+        rows.append({"source": src, "first_date": real["date"].min(), "days_of_history": days,
+                     "status": "active" if days >= MIN_HISTORY_DAYS else f"warming up ({days}/{MIN_HISTORY_DAYS} days)"})
+    return pd.DataFrame(rows, columns=cols)
+
+
 def score_terms(as_of: date | None = None) -> pd.DataFrame:
     cfg = detection()
     as_of = as_of or default_as_of()
     sig = load_signals()
+    status = source_status(sig, as_of)
+    storage.write_mart("source_status", status)
+    active = set(status.loc[status["status"] == "active", "source"])
+    sig = sig[sig["source"].isin(active)]
+    qt = _query_terms()
+    is_query_term = sig["term"].map(lambda t: t in qt or set(t.split()) <= qt)
+    sig = sig[~(sig["source"].isin(QUERY_SOURCES) & is_query_term)]
     text = sig[sig["docs"].notna()]
     ts = sig[sig["docs"].isna()].drop(columns="docs")
     scores = pd.concat([
@@ -54,6 +97,8 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
         scoring.score_series(ts, as_of, cfg["recent_days"], cfg["baseline_days"]),
     ], ignore_index=True)
     storage.write_mart("trend_scores", scores)
+    games = scores[(scores["category"] == "games") & (scores["velocity"] > 0)] if len(scores) else scores
+    storage.write_mart("games_movers", games.head(40) if len(games) else pd.DataFrame())
     return scores
 
 

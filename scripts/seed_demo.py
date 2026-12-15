@@ -91,4 +91,19 @@ for d in range(DAYS):
     wiki.append({"date": day, "source": "wikipedia", "category": "food_desserts", "term": "matcha",
                  "value": 3000 + random.randint(-200, 200)})
 storage.write_raw("wiki_pageviews", pd.DataFrame(wiki), today)
+
+# Games: one game breaking out on Steam and Twitch, the rest steady.
+steam_rows, twitch_rows = [], []
+for d in range(DAYS):
+    day = today - timedelta(days=DAYS - d)
+    ts = datetime.combine(day, time(13), tzinfo=UTC)
+    for appid, name, base in [(1, "Steady Shooter", 500_000), (2, "Cozy Farm Sim", 40_000), (3, "Breakout Roguelike", 3_000)]:
+        players = base * (1 + 0.6 * max(0, d - (DAYS - 5))) if appid == 3 else base
+        players = int(players * random.uniform(0.95, 1.05))
+        steam_rows.append({"date": day, "fetched_at": ts, "appid": appid, "name": name,
+                           "players": players, "peak_players": int(players * 1.3), "rank": appid})
+        twitch_rows.append({"date": day, "fetched_at": ts, "game_id": str(appid), "name": name,
+                            "viewers": players // 20, "live_channels": 100, "rank": appid})
+storage.write_raw("steam_players", pd.DataFrame(steam_rows), today)
+storage.write_raw("twitch_games", pd.DataFrame(twitch_rows), today)
 print(f"seeded {len(posts)} synthetic posts (Reddit, Bluesky, YouTube) and {len(wiki)} pageview rows into {root / 'data'}")

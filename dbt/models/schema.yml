@@ -26,6 +26,15 @@ models:
   - name: int_youtube_term_velocity
     description: Sum of views/day of the Shorts mentioning each term, by upload day.
 
+  - name: int_game_signals
+    description: Steam players, Twitch viewers and Steam chart positions as daily signals.
+    columns:
+      - name: source
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [steam_players, twitch_viewers, steam_charts]
+
   - name: fct_term_signals
     description: Input to the emergence-scoring ML step.
     columns:

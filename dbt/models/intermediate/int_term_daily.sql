@@ -2,14 +2,15 @@
 -- a busy day doesn't look like a trend for every word.
 with counts as (
     select post_date, source, category, term,
-           count(distinct post_id) as docs,
+           -- distinct authors where we know them, so a bot repeating a word counts once
+           count(distinct coalesce(author, post_id)) as docs,
            sum(score)              as engagement
     from {{ ref('int_post_terms') }}
     group by all
 ),
 
 totals as (
-    select post_date, source, category, count(*) as total_docs
+    select post_date, source, category, count(distinct coalesce(author, post_id)) as total_docs
     from {{ ref('stg_posts') }}
     group by all
 )
