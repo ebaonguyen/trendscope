@@ -4,9 +4,10 @@ For each day in a range it scores only the data known up to that day, builds the
 leaderboard (without the live Google Trends check or clustering), then looks ahead
 `horizon` days to see whether each flagged series held its rise:
 
-    held = mean over the next `horizon` days keeps at least half its rise over the 28 days
-           before (both measured on days the source actually collected, independent of
-           the model's own baseline, so runs with different scoring stay comparable)
+    held = it really rose 25%+ over the 28 days before, and the mean over the next
+           `horizon` days keeps at least half that rise. Measured on days the source actually
+           collected, independent of the model's own baseline, so runs with different scoring
+           stay comparable. Left empty when there are under 7 days before to judge.
 
 That's a proxy for "real trend, not a one-day blip", not ground truth. Terms marked in
 data/review/leaderboard_review.csv add real precision (real / marked).
@@ -28,6 +29,7 @@ from ..config import detection
 from . import score, scoring
 
 HOLD_SHARE = 0.5  # share of the lift the next days must keep to count as held
+MIN_RISE = 1.25   # the "now" window must really be 25%+ above the days before, or it's a miss
 
 
 def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7) -> pd.DataFrame:
@@ -54,7 +56,8 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7) -> 
             if complete:
                 recent = overrides.get(t["source"], {}).get("recent_days", cfg["recent_days"])
                 s = series.loc[(t["source"], t["category"], b.term)]
-                held = _held(s, covered.index[covered[t["source"]]], as_of - timedelta(days=recent - 1),
+                days = s.index if t["source"] in scoring.WATCHLIST_SOURCES else covered.index[covered[t["source"]]]
+                held = _held(s, days, as_of - timedelta(days=recent - 1),
                              as_of, horizon, cfg["baseline_days"])
             rows.append({"as_of": as_of, "term": b.term, "category": b.category, "source": t["source"],
                          "trend_score": b.trend_score, "zscore": t["zscore"], "velocity": t["velocity"],
@@ -63,18 +66,21 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7) -> 
                                        "velocity", "is_new", "cooling", "held"])
 
 
-def _held(s: pd.Series, days, recent_start: date, as_of: date, horizon: int, baseline_days: int) -> bool:
-    """s: one series by date; days: the days its source collected."""
+def _held(s: pd.Series, days, recent_start: date, as_of: date, horizon: int, baseline_days: int):
+    """s: one series by date; days: the days its source collected. NA if there's too little before to judge."""
     s = s.reindex(days, fill_value=0.0)  # collected day without the term = 0
 
-    def mean(a, b):
-        v = s[(s.index >= a) & (s.index <= b)]
-        return float(v.mean()) if len(v) else 0.0
+    def window(a, b):
+        return s[(s.index >= a) & (s.index <= b)]
 
-    before = mean(recent_start - timedelta(days=baseline_days), recent_start - timedelta(days=1))
-    now = mean(recent_start, as_of)
-    after = mean(as_of + timedelta(days=1), as_of + timedelta(days=horizon))
-    return bool(after >= before + HOLD_SHARE * (now - before))
+    before = window(recent_start - timedelta(days=baseline_days), recent_start - timedelta(days=1))
+    if len(before) < scoring.MIN_BASELINE_DAYS:
+        return pd.NA
+    before = float(before.mean())
+    now = float(window(recent_start, as_of).mean())
+    after = window(as_of + timedelta(days=1), as_of + timedelta(days=horizon))
+    after = float(after.mean()) if len(after) else 0.0
+    return bool(now >= MIN_RISE * before and now > 0 and after >= before + HOLD_SHARE * (now - before))
 
 
 def summarize(flags: pd.DataFrame, labels: pd.DataFrame | None = None) -> dict:

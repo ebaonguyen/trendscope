@@ -45,3 +45,11 @@ def test_common_single_words_are_flagged_but_phrases_and_rare_words_are_not():
     assert not quality.is_common_word("matcha")
     assert not quality.is_common_word("labubu")
     assert not quality.is_common_word("dubai chocolate")
+
+
+def test_plural_and_joined_forms_of_search_queries_count_as_searched():
+    q = {"plushie", "indie game", "indie", "game", "blind box", "blind", "box", "blindbox"}
+    for t in ["plushies", "indiegames", "indie games", "blind boxes"]:
+        assert quality._searched(t, q), t
+    for t in ["drop plushie", "labubu", "boss", "gamedev"]:
+        assert not quality._searched(t, q), t
