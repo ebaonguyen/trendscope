@@ -104,6 +104,7 @@ def score_series(
     # flat or all-zero baseline doesn't produce infinite z-scores.
     floor = np.maximum(np.maximum(0.05 * b_mean, 0.5), _count_floor(window, grid.columns, b_mean))
     b_std = np.maximum(base.std(ddof=0), floor)
+    seen = recent  # NaN on days not collected, so they don't read as a drop to 0
     recent = recent.fillna(0.0)
     x = np.arange(len(recent))
     accel = pd.Series(np.polyfit(x, recent.values, 1)[0], index=grid.columns) if len(recent) > 1 else 0.0
@@ -116,10 +117,10 @@ def score_series(
         "velocity": np.log2((r_mean + EPS) / (b_mean + EPS)),
         "zscore": (r_mean - b_mean) / b_std,
         "accel": accel,
-        "recent_nonzero": (recent > 0).mean(),
+        "recent_nonzero": (seen > 0).sum() / seen.notna().sum().clip(lower=1),
         # Latest day already gave back over half the rise: in the backtest these held up a week
         # later ~25% of the time vs ~40% for the rest (on HN, Bluesky and Wikipedia: 0-10%).
-        "cooling": (recent.iloc[-1] < b_mean + 0.5 * (recent.max() - b_mean)) & (recent.max() > b_mean),
+        "cooling": (seen.ffill().iloc[-1] < b_mean + 0.5 * (seen.max() - b_mean)) & (seen.max() > b_mean),
         "first_seen": first_seen.reindex(grid.columns),
     })
     if "docs" in df:

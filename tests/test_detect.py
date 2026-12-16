@@ -112,3 +112,11 @@ def test_watchlist_article_added_recently_is_not_a_fake_riser():
     added = _series("matcha", [1300] * 10, source="wikipedia").assign(docs=np.nan)  # no rows before day 21
     s = scoring.score_series(pd.concat([old, added]), AS_OF, 3, 28).set_index("term")
     assert abs(s.loc["matcha", "velocity"]) < 1e-9 and abs(s.loc["matcha", "baseline_mean"] - 1300) < 1e-9
+
+
+def test_watchlist_day_not_fetched_yet_is_not_cooling():
+    old = _series("labubu", [100] * 31, source="wikipedia").assign(docs=np.nan)
+    up = _series("matcha", [100] * 29 + [300, 400], source="wikipedia").assign(docs=np.nan)
+    up = up[up["date"] != AS_OF]  # latest day missing for this article only
+    s = scoring.score_series(pd.concat([old, up]), AS_OF, 3, 28).set_index("term")
+    assert not s.loc["matcha", "cooling"]
