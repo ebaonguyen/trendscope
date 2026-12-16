@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+import numpy as np
 import pandas as pd
 
 from trendscope import features as terms
@@ -49,3 +50,73 @@ def test_leaderboard_prefers_phrase_over_its_parts():
     assert "dubai chocolate" in set(board["term"])
     assert "dubai" not in set(board["term"])
     assert "chocolate" in set(board["term"])  # mostly used elsewhere, so it stays
+
+
+def test_days_before_a_source_started_do_not_count_as_zero():
+    # Source only collected for the last 14 days; a steady term must not look like it's rising.
+    steady = _series("steady", [10] * 14)
+    out = scoring.score_series(steady, AS_OF, 3, 28)
+    s = out.set_index("term").loc["steady"]
+    assert abs(s["velocity"]) < 1e-9 and abs(s["baseline_mean"] - 10) < 1e-9
+
+
+def test_outage_day_is_skipped_not_zero():
+    other = _series("other", [50] * 31)
+    term = _series("steady", [10] * 31)
+    gap = AS_OF - timedelta(days=10)  # the source collected nothing that day
+    df = pd.concat([other, term])
+    df = df[df["date"] != gap]
+    s = scoring.score_series(df, AS_OF, 3, 28).set_index("term").loc["steady"]
+    assert abs(s["baseline_mean"] - 10) < 1e-9 and abs(s["zscore"]) < 1e-9
+
+
+def test_source_with_too_little_history_is_not_scored():
+    assert scoring.score_series(_series("young", [5] * 6 + [50] * 3), AS_OF, 3, 28).empty
+
+
+def test_one_new_post_is_not_a_big_zscore():
+    # ~200 posts/day: one post = 5 per 1,000. Brand-new term with a single post yesterday.
+    n = 31
+    base = pd.DataFrame({"date": [AS_OF - timedelta(days=n - 1 - i) for i in range(n)], "source": "bluesky",
+                         "category": "c", "term": "busy", "value": 500.0, "docs": 100})
+    one = pd.DataFrame({"date": [AS_OF], "source": "bluesky", "category": "c", "term": "lonely",
+                        "value": [5.0], "docs": [1]})
+    s = scoring.score_series(pd.concat([base, one]), AS_OF, 3, 28).set_index("term").loc["lonely"]
+    assert s["zscore"] < 1  # was 3.3 with a 0.5 floor
+
+
+def test_flickering_google_trends_series_is_ignored():
+    from trendscope.ml import score
+
+    cfg = {"recent_days": 3, "baseline_days": 28, "min_recent_docs": 0,
+           "source_overrides": {"google_trends": {"recent_days": 7, "min_level": 20, "min_nonzero_share": 0.7}}}
+    gt = lambda term, vals: _series(term, vals, source="google_trends").assign(docs=np.nan)  # noqa: E731
+    sig = pd.concat([gt("flickerzz", [0] * 24 + [0, 100, 0, 73, 0, 81, 0]),
+                     gt("risingzz", [0] * 24 + [0, 0, 40, 55, 60, 70, 80]),
+                     gt("steadyzz", [50] * 31)])
+    scores, _ = score.compute_scores(sig, AS_OF, cfg)
+    assert "risingzz" in set(scores["term"]) and "flickerzz" not in set(scores["term"])
+
+
+def test_term_that_dropped_back_on_its_latest_day_is_cooling():
+    up = _series("up", [10] * 28 + [20, 40, 80])
+    past = _series("past", [10] * 28 + [40, 90, 20])
+    s = scoring.score_series(pd.concat([up, past]), AS_OF, 3, 28).set_index("term")
+    assert not s.loc["up", "cooling"] and s.loc["past", "cooling"]
+    board = scoring.leaderboard(s.reset_index())
+    assert dict(zip(board["term"], board["cooling"], strict=True)) == {"up": False, "past": True}
+
+
+def test_watchlist_article_added_recently_is_not_a_fake_riser():
+    old = _series("labubu", [100] * 31, source="wikipedia").assign(docs=np.nan)
+    added = _series("matcha", [1300] * 10, source="wikipedia").assign(docs=np.nan)  # no rows before day 21
+    s = scoring.score_series(pd.concat([old, added]), AS_OF, 3, 28).set_index("term")
+    assert abs(s.loc["matcha", "velocity"]) < 1e-9 and abs(s.loc["matcha", "baseline_mean"] - 1300) < 1e-9
+
+
+def test_watchlist_day_not_fetched_yet_is_not_cooling():
+    old = _series("labubu", [100] * 31, source="wikipedia").assign(docs=np.nan)
+    up = _series("matcha", [100] * 29 + [300, 400], source="wikipedia").assign(docs=np.nan)
+    up = up[up["date"] != AS_OF]  # latest day missing for this article only
+    s = scoring.score_series(pd.concat([old, up]), AS_OF, 3, 28).set_index("term")
+    assert not s.loc["matcha", "cooling"]

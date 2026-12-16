@@ -142,10 +142,11 @@ def media_charts(context):
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
-          description="Daily Wikipedia pageviews for watchlist articles. Backfills 90 days on first run.")
+          description="Daily Wikipedia pageviews for watchlist articles, last 90 days every run.")
 def wiki_pageviews(context):
-    return _land(context, "wiki_pageviews",
-                 lambda: wikipedia.ingest_watchlist(days=storage.fetch_days("wiki_pageviews", 90, 10)))
+    # One request per article whatever the range, so always ask for 90 days: articles added
+    # to the watchlist later get their full history too (they used to get only 10 days).
+    return _land(context, "wiki_pageviews", wikipedia.ingest_watchlist)
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",

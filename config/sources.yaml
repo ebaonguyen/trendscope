@@ -117,8 +117,10 @@ detection:
 
   # Per-source tweaks. Google Trends daily values are coarse (0-100, re-scaled per request),
   # so it uses a week as "now" and ignores terms whose interest is too low to be reliable.
+  # Rare terms flicker 0, 100, 0, 73, 0 (Google rounds tiny volumes to 0), so a term must
+  # be non-zero on 70%+ of the "now" days (5 of 7).
   source_overrides:
-    google_trends: {recent_days: 7, min_level: 20}
+    google_trends: {recent_days: 7, min_level: 20, min_nonzero_share: 0.7}
     wikipedia: {min_level: 100}         # pageviews/day
 
   # What it takes to make the leaderboard (no padding with weak signals).

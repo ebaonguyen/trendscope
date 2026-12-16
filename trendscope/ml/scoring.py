@@ -7,6 +7,7 @@ longer baseline window right before it:
   zscore    = (recent_mean - baseline_mean) / baseline_std       how unusual that is
   accel     = slope of the recent window                          still speeding up?
   novelty   = first seen inside the recent window + a few days    brand-new term
+  cooling   = the latest day gave back over half the rise          already past its peak
 
 An IsolationForest over those features flags statistical outliers, and the
 final emergence_score blends them, weighted by how much support (docs) the term has.
@@ -20,6 +21,11 @@ import pandas as pd
 from sklearn.ensemble import IsolationForest
 
 EPS = 1.0
+MIN_BASELINE_DAYS = 7    # days a source must have collected inside the baseline window to be scored
+COVERED_SHARE = 0.25     # a day counts as collected if the source has >= 25% of its usual rows that day
+# Sources that fetch a fixed list of series: a missing day means "not fetched", never 0
+# (e.g. an article added to the watchlist last week has no rows before then).
+WATCHLIST_SOURCES = {"wikipedia", "google_trends"}
 WEIGHTS = {"z": 0.45, "velocity": 0.35, "accel": 0.10, "anomaly": 0.10}  # emergence_score blend
 IFOREST_CONTAMINATION = 0.05
 
@@ -29,6 +35,32 @@ def _dense(df: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
     days = pd.date_range(start, end, freq="D").date
     wide = df.pivot_table(index="date", columns="series", values="value", aggfunc="sum")
     return wide.reindex(days).fillna(0.0)
+
+
+def _covered(df: pd.DataFrame, days) -> pd.DataFrame:
+    """day x source: True where the source actually collected that day.
+
+    A missing term on a collected day really is 0, but a day the source wasn't running
+    (before it started, an outage) is unknown. Counting those as 0 drags the baseline
+    down and makes everything look like it's rising.
+    """
+    rows = df.groupby(["date", "source"]).size().unstack(fill_value=0).reindex(days, fill_value=0)
+    typical = rows.where(rows > 0).median()
+    return rows >= COVERED_SHARE * typical
+
+
+def _count_floor(df: pd.DataFrame, series: pd.Index, b_mean: pd.Series) -> pd.Series:
+    """Poisson noise floor for text shares: one post is worth `unit` (= 1000 / posts that day).
+
+    With a baseline of ~0 posts, the empirical std is ~0 and a single new post would look like a
+    huge z-score. Floor the std at what counting noise alone gives, assuming at least 1 post/day.
+    """
+    if "docs" not in df:
+        return pd.Series(0.0, index=series)
+    d = df[df["docs"] > 0]
+    unit = (d["value"] / d["docs"]).groupby(d["series"]).median().reindex(series)
+    lam = (b_mean / unit).clip(lower=1.0)
+    return (unit * np.sqrt(lam)).fillna(0.0)
 
 
 def score_series(
@@ -51,13 +83,29 @@ def score_series(
         return pd.DataFrame()
 
     grid = _dense(window, base_start, as_of)
+    covered = _covered(window, grid.index)
+    src_of = pd.Series(grid.columns.str.split("|").str[0], index=grid.columns)
+    mask = covered[src_of.values].set_axis(grid.columns, axis=1)
+    fetched = src_of.isin(WATCHLIST_SOURCES)
+    if fetched.any():
+        has_row = window.pivot_table(index="date", columns="series", values="value", aggfunc="size")
+        has_row = has_row.reindex(index=grid.index, columns=grid.columns[fetched.values]).notna()
+        mask.loc[:, fetched.values] = has_row
+    grid = grid.where(mask)  # uncollected days -> NaN
     is_recent = grid.index >= recent_start
     recent, base = grid.loc[is_recent], grid.loc[~is_recent]
+    thin = base.notna().sum() < MIN_BASELINE_DAYS  # not enough real history to know "normal"
+    grid, recent, base = grid.loc[:, ~thin], recent.loc[:, ~thin], base.loc[:, ~thin]
+    if grid.empty:
+        return pd.DataFrame()
 
     r_mean, b_mean = recent.mean(), base.mean()
-    # Floor each series' std (at 0.5, or 5% of its own baseline level) so a flat or
-    # all-zero baseline doesn't produce infinite z-scores.
-    b_std = np.maximum(base.std(ddof=0), np.maximum(0.05 * b_mean, 0.5))
+    # Floor each series' std (at 0.5, 5% of its own baseline level, or text counting noise) so a
+    # flat or all-zero baseline doesn't produce infinite z-scores.
+    floor = np.maximum(np.maximum(0.05 * b_mean, 0.5), _count_floor(window, grid.columns, b_mean))
+    b_std = np.maximum(base.std(ddof=0), floor)
+    seen = recent  # NaN on days not collected, so they don't read as a drop to 0
+    recent = recent.fillna(0.0)
     x = np.arange(len(recent))
     accel = pd.Series(np.polyfit(x, recent.values, 1)[0], index=grid.columns) if len(recent) > 1 else 0.0
 
@@ -69,6 +117,10 @@ def score_series(
         "velocity": np.log2((r_mean + EPS) / (b_mean + EPS)),
         "zscore": (r_mean - b_mean) / b_std,
         "accel": accel,
+        "recent_nonzero": (seen > 0).sum() / seen.notna().sum().clip(lower=1),
+        # Latest day already gave back over half the rise: in the backtest these held up a week
+        # later ~25% of the time vs ~40% for the rest (on HN, Bluesky and Wikipedia: 0-10%).
+        "cooling": (seen.ffill().iloc[-1] < b_mean + 0.5 * (seen.max() - b_mean)) & (seen.max() > b_mean),
         "first_seen": first_seen.reindex(grid.columns),
     })
     if "docs" in df:
@@ -140,7 +192,8 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
                 zscore=("zscore", "max"),
                 recent_docs=("recent_docs", "max"),
                 is_new=("is_new", "max"),
-                anomaly=("anomaly", "max"))
+                anomaly=("anomaly", "max"),
+                **({"cooling": ("cooling", "first")} if "cooling" in s else {}))
            .reset_index())
     agree = s[s["zscore"] > 2].groupby("term")["source"].nunique()
     agg["n_sources_agree"] = agg["term"].map(agree).fillna(0).astype(int)

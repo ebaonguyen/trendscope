@@ -43,11 +43,12 @@ def default_as_of() -> date:
     return datetime.now(UTC).date() - timedelta(days=1)
 
 
-def score_terms(as_of: date | None = None) -> pd.DataFrame:
-    cfg = detection()
-    as_of = as_of or default_as_of()
-    sig, status = quality.clean_signals(load_signals(), as_of, cfg["recent_days"])
-    storage.write_mart("source_status", status)
+def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Clean and score every series as of a day. Pure (no writes), so the backtest can replay history.
+
+    Returns (scores, source status).
+    """
+    sig, status = quality.clean_signals(sig, as_of, cfg["recent_days"])
     overrides = cfg.get("source_overrides", {})
     text = sig[sig["docs"].notna()]
     ts = sig[sig["docs"].isna()].drop(columns="docs")
@@ -58,13 +59,27 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
                                           cfg["baseline_days"]))
     parts.append(scoring.score_series(ts[~ts["source"].isin(special)], as_of, cfg["recent_days"], cfg["baseline_days"]))
     scores = pd.concat([p for p in parts if not p.empty] or [pd.DataFrame()], ignore_index=True)
+    for src, o in overrides.items():
+        if scores.empty:
+            break
+        mine = scores["source"] == src
+        if "min_level" in o:  # too little interest to trust the movement
+            scores = scores[~(mine & (scores["recent_mean"] < o["min_level"]))]
+            mine = scores["source"] == src
+        if "min_nonzero_share" in o:  # flickers between 0 and a value: too rare to measure
+            scores = scores[~(mine & (scores["recent_nonzero"] < o["min_nonzero_share"]))]
+    return scores, status
+
+
+def score_terms(as_of: date | None = None) -> pd.DataFrame:
+    cfg = detection()
+    as_of = as_of or default_as_of()
+    scores, status = compute_scores(load_signals(), as_of, cfg)
+    storage.write_mart("source_status", status)
     if scores.empty:
         storage.write_mart("trend_scores", scores)
         storage.write_mart("games_movers", scores)
         return scores
-    for src, o in overrides.items():  # too little interest to trust the movement
-        if "min_level" in o:
-            scores = scores[~((scores["source"] == src) & (scores["recent_mean"] < o["min_level"]))]
     storage.write_mart("trend_scores", scores)
     for mart, sources, n in [("games_movers", {"steam_players", "steam_charts", "twitch_viewers", "roblox_players"}, 40),
                              ("media_movers", CHART_SOURCES, 60)]:

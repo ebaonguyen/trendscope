@@ -5,7 +5,7 @@ Applied to all categories and sources (Reddit, Bluesky, YouTube, HN, Wikipedia, 
 1. Warm-up        sources need 10 days of real data before they're scored
 2. Blocklist      config/blocklist.txt: calendar words, everyday chatter, places, leagues
 3. Search terms   Bluesky/YouTube posts are found by searching these words, so they can't
-                  be trends for those sources
+                  be trends for those sources (plurals and joined forms too: "plushies", "indiegames")
 4. Common words   single everyday English words (wordfreq Zipf >= 4.0: "menu", "vintage", "week",
                   "play", "cake") are dropped from text sources; phrases like
                   "dubai chocolate" and rare words like "matcha" or "labubu" stay
@@ -51,6 +51,21 @@ def query_terms() -> set[str]:
             q = q.lower()
             out.update({q, q.replace(" ", "")} | set(q.split()))
     return out
+
+
+def _singular(word: str) -> str:
+    if word.endswith(("xes", "ches", "shes", "sses")):
+        return word[:-2]
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def _searched(term: str, queries: set[str]) -> bool:
+    """A search query in another form: plural ("plushies"), joined ("indiegames") or both."""
+    if _covered(term, queries):
+        return True
+    singular = {_singular(q) for q in queries}
+    joined = {_singular(q.replace(" ", "")) for q in queries}
+    return {_singular(w) for w in term.split()} <= singular or _singular(term.replace(" ", "")) in joined
 
 
 def _covered(term: str, words: set[str] | frozenset[str]) -> bool:
@@ -108,7 +123,7 @@ def clean_signals(sig: pd.DataFrame, as_of: date, recent_days: int) -> tuple[pd.
     # Check each distinct term once, then mask every row of its history.
     terms, block, qt = sig["term"].unique(), blocklist(), query_terms()
     blocked = {t for t in terms if _covered(t, block)}
-    searched = {t for t in terms if _covered(t, qt)}
+    searched = {t for t in terms if _searched(t, qt)}
     common = {t for t in terms if is_common_word(t)}
     term = sig["term"]
     noise = (term.isin(blocked) | (sig["source"].isin(QUERY_SOURCES) & term.isin(searched))
