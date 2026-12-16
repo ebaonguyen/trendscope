@@ -49,3 +49,36 @@ def test_leaderboard_prefers_phrase_over_its_parts():
     assert "dubai chocolate" in set(board["term"])
     assert "dubai" not in set(board["term"])
     assert "chocolate" in set(board["term"])  # mostly used elsewhere, so it stays
+
+
+def test_days_before_a_source_started_do_not_count_as_zero():
+    # Source only collected for the last 14 days; a steady term must not look like it's rising.
+    steady = _series("steady", [10] * 14)
+    out = scoring.score_series(steady, AS_OF, 3, 28)
+    s = out.set_index("term").loc["steady"]
+    assert abs(s["velocity"]) < 1e-9 and abs(s["baseline_mean"] - 10) < 1e-9
+
+
+def test_outage_day_is_skipped_not_zero():
+    other = _series("other", [50] * 31)
+    term = _series("steady", [10] * 31)
+    gap = AS_OF - timedelta(days=10)  # the source collected nothing that day
+    df = pd.concat([other, term])
+    df = df[df["date"] != gap]
+    s = scoring.score_series(df, AS_OF, 3, 28).set_index("term").loc["steady"]
+    assert abs(s["baseline_mean"] - 10) < 1e-9 and abs(s["zscore"]) < 1e-9
+
+
+def test_source_with_too_little_history_is_not_scored():
+    assert scoring.score_series(_series("young", [5] * 6 + [50] * 3), AS_OF, 3, 28).empty
+
+
+def test_one_new_post_is_not_a_big_zscore():
+    # ~200 posts/day: one post = 5 per 1,000. Brand-new term with a single post yesterday.
+    n = 31
+    base = pd.DataFrame({"date": [AS_OF - timedelta(days=n - 1 - i) for i in range(n)], "source": "bluesky",
+                         "category": "c", "term": "busy", "value": 500.0, "docs": 100})
+    one = pd.DataFrame({"date": [AS_OF], "source": "bluesky", "category": "c", "term": "lonely",
+                        "value": [5.0], "docs": [1]})
+    s = scoring.score_series(pd.concat([base, one]), AS_OF, 3, 28).set_index("term").loc["lonely"]
+    assert s["zscore"] < 1  # was 3.3 with a 0.5 floor
