@@ -22,6 +22,9 @@ from sklearn.ensemble import IsolationForest
 EPS = 1.0
 MIN_BASELINE_DAYS = 7    # days a source must have collected inside the baseline window to be scored
 COVERED_SHARE = 0.25     # a day counts as collected if the source has >= 25% of its usual rows that day
+# Sources that fetch a fixed list of series: a missing day means "not fetched", never 0
+# (e.g. an article added to the watchlist last week has no rows before then).
+WATCHLIST_SOURCES = {"wikipedia", "google_trends"}
 WEIGHTS = {"z": 0.45, "velocity": 0.35, "accel": 0.10, "anomaly": 0.10}  # emergence_score blend
 IFOREST_CONTAMINATION = 0.05
 
@@ -81,7 +84,13 @@ def score_series(
     grid = _dense(window, base_start, as_of)
     covered = _covered(window, grid.index)
     src_of = pd.Series(grid.columns.str.split("|").str[0], index=grid.columns)
-    grid = grid.where(covered[src_of.values].set_axis(grid.columns, axis=1))  # uncollected days -> NaN
+    mask = covered[src_of.values].set_axis(grid.columns, axis=1)
+    fetched = src_of.isin(WATCHLIST_SOURCES)
+    if fetched.any():
+        has_row = window.pivot_table(index="date", columns="series", values="value", aggfunc="size")
+        has_row = has_row.reindex(index=grid.index, columns=grid.columns[fetched.values]).notna()
+        mask.loc[:, fetched.values] = has_row
+    grid = grid.where(mask)  # uncollected days -> NaN
     is_recent = grid.index >= recent_start
     recent, base = grid.loc[is_recent], grid.loc[~is_recent]
     thin = base.notna().sum() < MIN_BASELINE_DAYS  # not enough real history to know "normal"

@@ -96,3 +96,10 @@ def test_flickering_google_trends_series_is_ignored():
                      gt("steadyzz", [50] * 31)])
     scores, _ = score.compute_scores(sig, AS_OF, cfg)
     assert "risingzz" in set(scores["term"]) and "flickerzz" not in set(scores["term"])
+
+
+def test_watchlist_article_added_recently_is_not_a_fake_riser():
+    old = _series("labubu", [100] * 31, source="wikipedia").assign(docs=np.nan)
+    added = _series("matcha", [1300] * 10, source="wikipedia").assign(docs=np.nan)  # no rows before day 21
+    s = scoring.score_series(pd.concat([old, added]), AS_OF, 3, 28).set_index("term")
+    assert abs(s.loc["matcha", "velocity"]) < 1e-9 and abs(s.loc["matcha", "baseline_mean"] - 1300) < 1e-9
