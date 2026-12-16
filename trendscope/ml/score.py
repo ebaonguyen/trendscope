@@ -59,9 +59,15 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict) -> tuple[pd.DataFr
                                           cfg["baseline_days"]))
     parts.append(scoring.score_series(ts[~ts["source"].isin(special)], as_of, cfg["recent_days"], cfg["baseline_days"]))
     scores = pd.concat([p for p in parts if not p.empty] or [pd.DataFrame()], ignore_index=True)
-    for src, o in overrides.items():  # too little interest to trust the movement
-        if "min_level" in o and not scores.empty:
-            scores = scores[~((scores["source"] == src) & (scores["recent_mean"] < o["min_level"]))]
+    for src, o in overrides.items():
+        if scores.empty:
+            break
+        mine = scores["source"] == src
+        if "min_level" in o:  # too little interest to trust the movement
+            scores = scores[~(mine & (scores["recent_mean"] < o["min_level"]))]
+            mine = scores["source"] == src
+        if "min_nonzero_share" in o:  # flickers between 0 and a value: too rare to measure
+            scores = scores[~(mine & (scores["recent_nonzero"] < o["min_nonzero_share"]))]
     return scores, status
 
 

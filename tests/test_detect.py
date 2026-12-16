@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+import numpy as np
 import pandas as pd
 
 from trendscope import features as terms
@@ -82,3 +83,16 @@ def test_one_new_post_is_not_a_big_zscore():
                         "value": [5.0], "docs": [1]})
     s = scoring.score_series(pd.concat([base, one]), AS_OF, 3, 28).set_index("term").loc["lonely"]
     assert s["zscore"] < 1  # was 3.3 with a 0.5 floor
+
+
+def test_flickering_google_trends_series_is_ignored():
+    from trendscope.ml import score
+
+    cfg = {"recent_days": 3, "baseline_days": 28, "min_recent_docs": 0,
+           "source_overrides": {"google_trends": {"recent_days": 7, "min_level": 20, "min_nonzero_share": 0.7}}}
+    gt = lambda term, vals: _series(term, vals, source="google_trends").assign(docs=np.nan)  # noqa: E731
+    sig = pd.concat([gt("flickerzz", [0] * 24 + [0, 100, 0, 73, 0, 81, 0]),
+                     gt("risingzz", [0] * 24 + [0, 0, 40, 55, 60, 70, 80]),
+                     gt("steadyzz", [50] * 31)])
+    scores, _ = score.compute_scores(sig, AS_OF, cfg)
+    assert "risingzz" in set(scores["term"]) and "flickerzz" not in set(scores["term"])

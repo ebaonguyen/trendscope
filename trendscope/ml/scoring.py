@@ -106,6 +106,7 @@ def score_series(
         "velocity": np.log2((r_mean + EPS) / (b_mean + EPS)),
         "zscore": (r_mean - b_mean) / b_std,
         "accel": accel,
+        "recent_nonzero": (recent > 0).mean(),
         "first_seen": first_seen.reindex(grid.columns),
     })
     if "docs" in df:
