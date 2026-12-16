@@ -98,6 +98,15 @@ def test_flickering_google_trends_series_is_ignored():
     assert "risingzz" in set(scores["term"]) and "flickerzz" not in set(scores["term"])
 
 
+def test_term_that_dropped_back_on_its_latest_day_is_cooling():
+    up = _series("up", [10] * 28 + [20, 40, 80])
+    past = _series("past", [10] * 28 + [40, 90, 20])
+    s = scoring.score_series(pd.concat([up, past]), AS_OF, 3, 28).set_index("term")
+    assert not s.loc["up", "cooling"] and s.loc["past", "cooling"]
+    board = scoring.leaderboard(s.reset_index())
+    assert dict(zip(board["term"], board["cooling"], strict=True)) == {"up": False, "past": True}
+
+
 def test_watchlist_article_added_recently_is_not_a_fake_riser():
     old = _series("labubu", [100] * 31, source="wikipedia").assign(docs=np.nan)
     added = _series("matcha", [1300] * 10, source="wikipedia").assign(docs=np.nan)  # no rows before day 21

@@ -7,6 +7,7 @@ longer baseline window right before it:
   zscore    = (recent_mean - baseline_mean) / baseline_std       how unusual that is
   accel     = slope of the recent window                          still speeding up?
   novelty   = first seen inside the recent window + a few days    brand-new term
+  cooling   = the latest day gave back over half the rise          already past its peak
 
 An IsolationForest over those features flags statistical outliers, and the
 final emergence_score blends them, weighted by how much support (docs) the term has.
@@ -116,6 +117,9 @@ def score_series(
         "zscore": (r_mean - b_mean) / b_std,
         "accel": accel,
         "recent_nonzero": (recent > 0).mean(),
+        # Latest day already gave back over half the rise: in the backtest these held up after
+        # a week ~30% of the time vs ~45% for the rest (HN, Bluesky, Wikipedia: ~10%).
+        "cooling": (recent.iloc[-1] < b_mean + 0.5 * (recent.max() - b_mean)) & (recent.max() > b_mean),
         "first_seen": first_seen.reindex(grid.columns),
     })
     if "docs" in df:
@@ -187,7 +191,8 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
                 zscore=("zscore", "max"),
                 recent_docs=("recent_docs", "max"),
                 is_new=("is_new", "max"),
-                anomaly=("anomaly", "max"))
+                anomaly=("anomaly", "max"),
+                **({"cooling": ("cooling", "first")} if "cooling" in s else {}))
            .reset_index())
     agree = s[s["zscore"] > 2].groupby("term")["source"].nunique()
     agg["n_sources_agree"] = agg["term"].map(agree).fillna(0).astype(int)

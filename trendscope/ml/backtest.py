@@ -58,9 +58,9 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7) -> 
                              as_of, horizon, cfg["baseline_days"])
             rows.append({"as_of": as_of, "term": b.term, "category": b.category, "source": t["source"],
                          "trend_score": b.trend_score, "zscore": t["zscore"], "velocity": t["velocity"],
-                         "held": held})
+                         "is_new": t["is_new"], "cooling": t["cooling"], "held": held})
     return pd.DataFrame(rows, columns=["as_of", "term", "category", "source", "trend_score", "zscore",
-                                       "velocity", "held"])
+                                       "velocity", "is_new", "cooling", "held"])
 
 
 def _held(s: pd.Series, days, recent_start: date, as_of: date, horizon: int, baseline_days: int) -> bool:

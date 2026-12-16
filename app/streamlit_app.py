@@ -141,7 +141,8 @@ if group_topics:
             .agg(term=("topic", "first"), category=("category", "first"), trend_score=("trend_score", "max"),
                  related=("term", lambda t: ", ".join(list(t)[1:6])), sources=("sources", "first"),
                  velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
-                 anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum")))
+                 anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum"),
+                 **({"cooling": ("cooling", "first")} if "cooling" in view else {})))
 view = view.sort_values("trend_score", ascending=False).head(25).reset_index(drop=True)
 
 # Rank change vs the previous run.
@@ -205,7 +206,9 @@ tab_details, tab_map, tab_yt, tab_memes, tab_games, tab_media, tab_wiki, tab_sou
 
 with tab_details:
     _accel = view["term"].map(wiki_scores.groupby("term")["accel"].max()).fillna(0) if not wiki_scores.empty else 0
-    view["stage"] = [glance.stage(v, a, n) for v, a, n in zip(view["velocity"], _accel, view["is_new"], strict=False)]
+    _cooling = view["cooling"] if "cooling" in view else [False] * len(view)  # boards from before this column
+    view["stage"] = [glance.stage(v, a, n, cooling=c)
+                     for v, a, n, c in zip(view["velocity"], _accel, view["is_new"], _cooling, strict=False)]
     cols = [c for c in ["term", "category", "stage", "trend_score", "vs_yesterday", "related", "sources", "velocity",
                         "zscore", "recent_docs", "is_new", "anomaly", "gt_confirmed"] if c in view]
     st.dataframe(view[cols], width="stretch", hide_index=True,

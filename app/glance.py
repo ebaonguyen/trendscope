@@ -226,8 +226,13 @@ def games_strip(games_movers: pd.DataFrame, games_now: pd.DataFrame, visuals: pd
 INK, INK_2, GRID, MUTED = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
 
-def stage(velocity, accel, is_new, rising: float = 0.32) -> str:
-    """Where a term is in its life: rising = growth past the leaderboard's +25% bar (log2 0.32)."""
+def stage(velocity, accel, is_new, rising: float = 0.32, cooling=False) -> str:
+    """Where a term is in its life: rising = growth past the leaderboard's +25% bar (log2 0.32).
+
+    cooling: the latest day gave back over half the rise (scoring.score_series), so it's likely past its peak.
+    """
+    if not pd.isna(cooling) and bool(cooling):
+        return "Cooling off"
     if not pd.isna(is_new) and bool(is_new):
         return "New"
     if velocity >= rising:
@@ -245,8 +250,9 @@ def momentum_map(scores: pd.DataFrame, on_board: set, min_z: float = 1.5, rising
     d = scores.assign(
         x=scores["zscore"].clip(-3, 10), y=scores["velocity"].clip(-2, 5),
         growth=[growth_label(v, n)[0] for v, n in zip(scores["velocity"], scores["is_new"], strict=False)],
-        stage=[stage(v, a, n, rising) for v, a, n in zip(scores["velocity"], scores["accel"], scores["is_new"],
-                                                         strict=False)],
+        stage=[stage(v, a, n, rising, c) for v, a, n, c in zip(
+            scores["velocity"], scores["accel"], scores["is_new"],
+            scores["cooling"] if "cooling" in scores else [False] * len(scores), strict=False)],
         hit=scores["term"].isin(on_board))
     fig = go.Figure()
     for hit, color, name in [(False, MUTED, "Other scored terms"), (True, "#257de0", "On the leaderboard")]:
