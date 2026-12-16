@@ -117,8 +117,8 @@ def score_series(
         "zscore": (r_mean - b_mean) / b_std,
         "accel": accel,
         "recent_nonzero": (recent > 0).mean(),
-        # Latest day already gave back over half the rise: in the backtest these held up after
-        # a week ~30% of the time vs ~45% for the rest (HN, Bluesky, Wikipedia: ~10%).
+        # Latest day already gave back over half the rise: in the backtest these held up a week
+        # later ~25% of the time vs ~40% for the rest (on HN, Bluesky and Wikipedia: 0-10%).
         "cooling": (recent.iloc[-1] < b_mean + 0.5 * (recent.max() - b_mean)) & (recent.max() > b_mean),
         "first_seen": first_seen.reindex(grid.columns),
     })
