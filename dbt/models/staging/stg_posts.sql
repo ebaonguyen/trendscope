@@ -26,7 +26,8 @@ select
     created_at,
     cast(created_at as date)             as post_date,
     coalesce(title, '')                  as title,
-    coalesce(title, '') || ' | ' || left(coalesce(body, ''), 200) as text,  -- ' | ' keeps phrases inside one field
+    -- ' | ' keeps phrases inside one field. YouTube bodies hold tags, hashtags and a cleaned description, so keep more.
+    coalesce(title, '') || ' | ' || left(coalesce(body, ''), case when source = 'youtube' then 600 else 200 end) as text,
     coalesce(score, 0)                   as score,
     coalesce(num_comments, 0)            as num_comments,
     url

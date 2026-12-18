@@ -74,6 +74,12 @@ models:
       - name: video_id
         data_tests: [not_null]
 
+  - name: stg_yt_video_meta
+    description: Latest title, tags, hashtags and cleaned description per Short.
+    columns:
+      - name: video_id
+        data_tests: [unique, not_null]
+
   - name: fct_youtube_view_growth
     description: Per video, views gained per day between its first and latest snapshot.
     columns:

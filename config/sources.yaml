@@ -104,6 +104,20 @@ charts:
     6: games
     8: activities_hobbies
 
+# Shorts term identifier (trendscope/ml/shorts_terms.py): words and phrases rising in YouTube Shorts
+# titles, tags, hashtags and descriptions, per category. Shown in the dashboard's YouTube Shorts tab
+# from the first day of data; "rising" needs min_baseline_days of older uploads to compare against.
+youtube_terms:
+  recent_days: 3            # uploads in this window are "now"
+  baseline_days: 28         # older uploads to compare against
+  min_baseline_days: 7      # upload days a category needs before terms are judged rising vs steady
+  min_channels: 3           # distinct channels using the term now
+  description_weight: 0.5   # a channel that only mentions the term in its description counts half
+  min_lift: 1.5             # share of channels now vs before; below this a term is steady, not rising
+  min_specificity: 2.0      # term must be 2x more common in its category than across categories
+  max_per_category: 10
+  top_k: 60
+
 # Hacker News is general tech news, so it gets its own category.
 hackernews:
   category: tech_news

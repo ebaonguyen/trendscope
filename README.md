@@ -157,6 +157,15 @@ The `memes_formats` category tracks catchphrases and video formats, such as the 
 * **Sources:** YouTube Shorts and Bluesky searches (`youtube_queries`, `bluesky_queries`), meme subreddits (only with Reddit credentials, see below), Imgflip's top templates (a template climbing or entering the chart), and Mastodon trending hashtags. Roblox experiences by live players feed the games category, since breakout Roblox games often start meme formats.
 * **Dashboard:** rising phrases appear on the leaderboard under *Memes Formats* (same thresholds and 12-per-category cap as every category). The *Memes & formats* tab shows today's Imgflip and Mastodon lists from day one, and the *Games* tab shows Roblox, while those sources warm up.
 
+### Shorts terms (titles, tags, hashtags, descriptions)
+
+The *YouTube Shorts* tab opens with **Rising in Shorts titles, tags and descriptions**: words and phrases more creators are putting on their Shorts right now, per category (`trendscope/ml/shorts_terms.py`, mart `youtube_rising_terms`). It works from the first day of data, unlike the leaderboard.
+
+* **Fields:** each Short's title, tags (one at a time), hashtags and cleaned description (links, emails, @handles, socials, music credits and sponsor lines removed) are kept apart in `raw/yt_video_meta`. A channel counts once per term: fully for a title, tag or hashtag, half if the term is only in its description, and at least 2 channels must use it outside descriptions. `#icecream` merges with "ice cream".
+* **Filters:** the shared blocklist, search queries, everyday English words, hashtag boilerplate (`#shortsfeed`, `#viralvideo`), non-English Shorts (YouTube's language field, else a word-frequency vote), and terms not 2x more common in their category than overall. Terms found in almost the same Shorts collapse into one.
+* **Rising:** once a category has a week of older uploads, a term's share of channels now (last 3 days) is compared with the 4 weeks before; under 1.5x it's steady and dropped. Until then the status is *warming up* and terms rank on channels and how fast their Shorts gain views. Settings are under `youtube_terms:` in `config/sources.yaml`.
+* **Not covered:** what's said or shown inside the videos. The official API doesn't give captions or footage for other people's videos.
+
 ## Deploy (all free)
 
 1. **Daily updates:** `.github/workflows/daily.yml` runs the `daily_refresh` job at 13:17 UTC every day and commits the new data. Run it any time from **Actions → daily-trend-run → Run workflow**.
@@ -178,7 +187,7 @@ All free, no credit card. For local runs put them in `.env`; for the daily GitHu
 3. **APIs & Services → Credentials → Create credentials → API key**. Copy it.
 4. Recommended: click the key → **API restrictions → Restrict key → YouTube Data API v3** → Save.
 
-Each run uses about 2,100 of the 10,000 free daily quota units (19 Shorts searches at 100 units each, plus view-count lookups at 1 unit per 50 videos). Edit `youtube_queries` in `config/sources.yaml` to change the searches; the code caps a run at 40 searches. View growth per Short is in the dbt model `fct_youtube_view_growth`.
+Each run uses about 2,100 of the 10,000 free daily quota units (19 Shorts searches at 100 units each, plus view-count lookups at 1 unit per 50 videos). Edit `youtube_queries` in `config/sources.yaml` to change the searches; the code caps a run at 40 searches. View growth per Short is in the dbt model `fct_youtube_view_growth`; titles, tags, hashtags and cleaned descriptions are in `stg_yt_video_meta`.
 
 ### Imgflip, Mastodon and Roblox (no key needed)
 Work out of the box. Imgflip's `get_memes` API returns the ~100 templates captioned most in the last 30 days; Mastodon's `/api/v1/trends/tags` returns trending hashtags with a week of history (instances under `memes.mastodon` in `config/sources.yaml`, default mastodon.social); Roblox's explore API returns the roblox.com charts with live player counts (`games.roblox.sorts`). The Roblox endpoints are public but undocumented, so if Roblox changes them the source logs a warning and lands 0 rows until the parser is updated.

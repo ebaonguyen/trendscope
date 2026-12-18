@@ -83,6 +83,20 @@ dad
 2nd
 3rd
 
+# evergreen video genres (every day's Shorts use them, so they never rise)
+gameplay
+gamer
+satisfying
+relatable
+diy
+homemade
+foodie
+funny moments
+compilation
+tutorial
+storytime
+prank
+
 # US states and big cities (sports scores and local news leak in via keyword search)
 alabama
 arizona
