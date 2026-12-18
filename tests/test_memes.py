@@ -69,7 +69,7 @@ def test_memes_category_capped_on_leaderboard():
         "term": [f"format {i}" for i in range(n)] + ["labubu"], "source": "youtube",
         "category": ["memes_formats"] * n + ["toys"],
         "emergence_score": [80.0 - i for i in range(n)] + [30.0], "velocity": 2.0, "zscore": 5.0,
-        "recent_docs": 30, "is_new": False, "anomaly": False,
+        "recent_docs": 30, "is_new": False,
     })
     board = scoring.leaderboard(rows, per_source=0, max_per_category=12)
     assert (board["category"] == "memes_formats").sum() == 12

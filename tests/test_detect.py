@@ -44,7 +44,7 @@ def test_leaderboard_prefers_phrase_over_its_parts():
     rows = pd.DataFrame({
         "term": ["dubai", "dubai chocolate", "chocolate"], "source": "reddit", "category": "food",
         "emergence_score": [50.0, 48.0, 20.0], "velocity": 3.0, "zscore": 6.0,
-        "recent_docs": [20, 19, 80], "is_new": False, "anomaly": False,
+        "recent_docs": [20, 19, 80], "is_new": False,
     })
     board = scoring.leaderboard(rows)
     assert "dubai chocolate" in set(board["term"])
@@ -139,7 +139,7 @@ def test_spelling_variants_across_sources_agree_as_one_term():
         "term": ["in this town", "inthistown", "labubus", "labubu"],
         "source": ["youtube", "bluesky", "bluesky", "google_trends"], "category": "c",
         "emergence_score": [60.0, 40.0, 50.0, 30.0], "velocity": 3.0, "zscore": 6.0,
-        "recent_docs": [20, 15, 20, None], "is_new": False, "anomaly": False})
+        "recent_docs": [20, 15, 20, None], "is_new": False})
     board = scoring.leaderboard(rows).set_index("term")
     assert set(board.index) == {"in this town", "labubus"}
     assert board.loc["in this town", "sources"] == ["bluesky", "youtube"]
@@ -159,3 +159,12 @@ def test_g2_is_significant_for_a_real_jump_but_not_one_extra_post():
     assert s.loc["jump", "g2"] > 10.8
     assert abs(s.loc["blip", "g2"]) < 10.8
     assert abs(scoring.signed_g2(50, 6000, 20, 56000) - 153.85) < 0.1
+
+
+def test_google_trends_confirm_uses_the_scoring_filters():
+    from trendscope.ml import score
+
+    gt = pd.DataFrame({"term": ["loud", "quiet"], "source": "google_trends", "zscore": [3.0, 3.0],
+                       "recent_mean": [50.0, 5.0], "recent_nonzero": [1.0, 1.0]})
+    kept = score._source_filters(gt, {"google_trends": {"min_level": 20}})
+    assert kept["term"].tolist() == ["loud"]

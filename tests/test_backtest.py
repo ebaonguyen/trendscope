@@ -39,9 +39,31 @@ def test_replay_leaves_held_empty_when_the_future_is_not_in_the_data_yet():
 
 
 def test_summarize_reports_hold_rate_and_labelled_precision():
-    flags = pd.DataFrame({"as_of": [START, START, START + timedelta(days=1)], "term": ["a", "b", "a"],
-                          "held": [True, False, pd.NA]})
+    d1 = START + timedelta(days=1)
+    flags = pd.DataFrame({"as_of": [START, START, d1], "term": ["a", "b", "a"], "held": [True, False, pd.NA],
+                          "category": "games", "source": "bluesky", "trend_score": [20.0, 10.0, 20.0],
+                          "days_to_peak": [3, 0, 2]})
     labels = pd.DataFrame({"term": ["a", "b"], "verdict": ["real", "noise"]})
     out = backtest.summarize(flags, labels)
     assert out["hold_rate"] == 0.5 and out["flags"] == 3 and out["unique_terms"] == 2
     assert out["labelled"] == 2 and out["precision"] == 0.5
+    assert out["real_found"] == 1 and out["noise_flagged"] == 1
+    assert out["lead_days_real"] == 3  # counted from the first flag
+    assert out["board_overlap"] == 0.5  # {a, b} then {a}
+    assert backtest.breakdown(flags, labels, "category").loc["games", "precision"] == 0.5
+
+
+def test_google_trends_replays_with_the_fetch_known_that_day():
+    def fetch(value):
+        return pd.DataFrame({"date": [START, START + timedelta(days=1)], "source": "google_trends",
+                             "category": "games", "term": "x", "value": value, "docs": float("nan")})
+
+    sig = pd.concat([fetch(99.0), pd.DataFrame({"date": [START], "source": "bluesky", "category": "games",
+                                                 "term": "x", "value": 1.0, "docs": 1.0})])
+    fetches = {START + timedelta(days=1): fetch(10.0), START + timedelta(days=5): fetch(50.0)}
+    known = backtest._known_on(sig, START, fetches)
+    gt = known[known["source"] == "google_trends"]
+    assert gt["value"].tolist() == [10.0]  # the older fetch, only up to as_of; never the later rescale
+    assert (known["source"] == "bluesky").sum() == 1
+    assert backtest._known_on(sig, START - timedelta(days=3), fetches).query("source == 'google_trends'").empty
+
