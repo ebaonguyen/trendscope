@@ -59,13 +59,19 @@ def _singular(word: str) -> str:
     return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
 
 
-def _searched(term: str, queries: set[str]) -> bool:
-    """A search query in another form: plural ("plushies"), joined ("indiegames") or both."""
+def _query_forms(queries: frozenset[str]) -> tuple[frozenset[str], frozenset[str]]:
+    return (frozenset(_singular(q) for q in queries), frozenset(_singular(q.replace(" ", "")) for q in queries))
+
+
+def _searched(term: str, queries: set[str], forms: tuple | None = None) -> bool:
+    """A search query in another form: plural ("plushies"), joined ("indiegames") or both.
+
+    forms: _query_forms(queries), precomputed when checking many terms.
+    """
     if _covered(term, queries):
         return True
-    singular = {_singular(q) for q in queries}
-    joined = {_singular(q.replace(" ", "")) for q in queries}
-    return {_singular(w) for w in term.split()} <= singular or _singular(term.replace(" ", "")) in joined
+    singular, joined = forms or _query_forms(frozenset(queries))
+    return all(_singular(w) in singular for w in term.split()) or _singular(term.replace(" ", "")) in joined
 
 
 def _covered(term: str, words: set[str] | frozenset[str]) -> bool:
@@ -123,7 +129,8 @@ def clean_signals(sig: pd.DataFrame, as_of: date, recent_days: int) -> tuple[pd.
     # Check each distinct term once, then mask every row of its history.
     terms, block, qt = sig["term"].unique(), blocklist(), query_terms()
     blocked = {t for t in terms if _covered(t, block)}
-    searched = {t for t in terms if _searched(t, qt)}
+    forms = _query_forms(frozenset(qt))
+    searched = {t for t in terms if _searched(t, qt, forms)}
     common = {t for t in terms if is_common_word(t)}
     term = sig["term"]
     noise = (term.isin(blocked) | (sig["source"].isin(QUERY_SOURCES) & term.isin(searched))
