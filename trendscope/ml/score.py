@@ -60,6 +60,11 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict) -> tuple[pd.DataFr
                                           cfg["baseline_days"]))
     parts.append(scoring.score_series(ts[~ts["source"].isin(special)], as_of, cfg["recent_days"], cfg["baseline_days"]))
     scores = pd.concat([p for p in parts if not p.empty] or [pd.DataFrame()], ignore_index=True)
+    return _source_filters(scores, overrides), status
+
+
+def _source_filters(scores: pd.DataFrame, overrides: dict) -> pd.DataFrame:
+    """Drop series below a source's own level or steadiness bar (config source_overrides)."""
     for src, o in overrides.items():
         if scores.empty:
             break
@@ -69,7 +74,7 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict) -> tuple[pd.DataFr
             mine = scores["source"] == src
         if "min_nonzero_share" in o:  # flickers between 0 and a value: too rare to measure
             scores = scores[~(mine & (scores["recent_nonzero"] < o["min_nonzero_share"]))]
-    return scores, status
+    return scores
 
 
 def score_terms(as_of: date | None = None) -> pd.DataFrame:
@@ -306,9 +311,13 @@ def _confirm_with_google_trends(board, as_of, cfg):
     extra["date"] = pd.to_datetime(extra["date"]).dt.date
     gt_days = cfg.get("source_overrides", {}).get("google_trends", {}).get("recent_days", 7)  # GT is noisier
     gt = scoring.score_series(extra, as_of, gt_days, cfg["baseline_days"])
-    if not gt.empty:
-        min_z = cfg.get("leaderboard", {}).get("min_zscore", 1.5)
-        board["gt_confirmed"] = board["term"].map(gt.set_index("term")["zscore"] > min_z).astype("boolean")
+    if gt.empty:
+        return board
+    # Same bar as scoring: a low or flickering Google Trends series can't confirm anything.
+    kept = _source_filters(gt, cfg.get("source_overrides", {}))
+    min_z = cfg.get("leaderboard", {}).get("min_zscore", 1.5)
+    confirmed = (kept.set_index("term")["zscore"] > min_z).reindex(gt["term"], fill_value=False)
+    board["gt_confirmed"] = board["term"].map(confirmed).astype("boolean")
     return board
 
 
@@ -418,12 +427,10 @@ def _log_run(mlflow, board, scores, cfg):
     mlflow.set_experiment(name)
     with mlflow.start_run(run_name=f"daily-{board['as_of'].iloc[0] if not board.empty else 'empty'}"):
         mlflow.log_params({k: cfg[k] for k in ("recent_days", "baseline_days", "min_recent_docs", "top_k")})
-        mlflow.log_params({"weights": ",".join(f"{k}={v}" for k, v in scoring.WEIGHTS.items()),
-                           "iforest_contamination": scoring.IFOREST_CONTAMINATION})
+        mlflow.log_params({"weights": ",".join(f"{k}={v}" for k, v in scoring.WEIGHTS.items())})
         mlflow.log_metrics({
             "series_scored": len(scores),
             "leaderboard_size": len(board),
-            "anomaly_rate": float(scores["anomaly"].mean()) if len(scores) else 0.0,
             "top_score": float(board["trend_score"].max()) if len(board) else 0.0,
             "n_topics": int(board["cluster_id"].nunique()) if len(board) else 0,
             "multi_source_terms": int((board["n_sources_agree"] >= 2).sum()) if len(board) else 0,

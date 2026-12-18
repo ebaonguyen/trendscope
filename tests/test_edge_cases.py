@@ -9,7 +9,7 @@ from trendscope.ml import score, scoring
 def test_quiet_day_with_no_qualifying_terms_does_not_crash(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "MARTS_DIR", tmp_path)
     weak = pd.DataFrame({"term": ["meh"], "source": "reddit", "category": "c", "emergence_score": [5.0],
-                         "velocity": 0.1, "zscore": 0.2, "recent_docs": [20], "is_new": False, "anomaly": False})
+                         "velocity": 0.1, "zscore": 0.2, "recent_docs": [20], "is_new": False})
     board = scoring.leaderboard(weak)
     assert board.empty
     score._append_history(board)  # used to raise KeyError: 'trend_score'
