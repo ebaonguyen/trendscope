@@ -136,7 +136,8 @@ def youtube_top_shorts(top_k: int = 30) -> pd.DataFrame:
 # Dashboard label -> (staging table, date column) for the "Data sources" panel. stg_posts is split by source.
 COUNT_TABLES = {
     "wikipedia": ("stg_wiki_pageviews", "signal_date"), "wikipedia_top": ("stg_wiki_top", "signal_date"),
-    "google_trends": ("stg_gtrends", "signal_date"), "steam": ("stg_steam_players", "signal_date"),
+    "google_trends": ("stg_gtrends", "signal_date"), "gdelt": ("stg_gdelt_news", "signal_date"),
+    "steam": ("stg_steam_players", "signal_date"),
     "steam_tracked": ("stg_steam_tracked", "signal_date"),
     "twitch": ("stg_twitch_games", "signal_date"), "roblox": ("stg_roblox_games", "signal_date"),
     "imgflip": ("stg_imgflip_templates", "signal_date"), "mastodon": ("stg_mastodon_tags", "signal_date"),

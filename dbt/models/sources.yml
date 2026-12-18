@@ -42,3 +42,5 @@ sources:
         description: The day's top 1000 English Wikipedia articles.
       - name: gtrends
         description: Google Trends interest (0-100, relative per request). One snapshot per fetch.
+      - name: gdelt_news
+        description: GDELT news articles per day for watchlist terms. Overlapping 90-day windows across runs.

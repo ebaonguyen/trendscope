@@ -27,7 +27,7 @@ MIN_BASELINE_DAYS = 7    # days a source must have collected inside the baseline
 COVERED_SHARE = 0.25     # a day counts as collected if the source has >= 25% of its usual rows that day
 # Sources that fetch a fixed list of series: a missing day means "not fetched", never 0
 # (e.g. an article added to the watchlist last week has no rows before then).
-WATCHLIST_SOURCES = {"wikipedia", "google_trends"}
+WATCHLIST_SOURCES = {"wikipedia", "google_trends", "gdelt"}
 WEIGHTS = {"z": 0.45, "velocity": 0.35, "accel": 0.10, "anomaly": 0.10}  # emergence_score blend
 IFOREST_CONTAMINATION = 0.05
 
