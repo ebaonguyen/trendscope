@@ -333,6 +333,19 @@ with tab_memes:
                                         "url": st.column_config.LinkColumn("link", display_text="open")})
 
 with tab_games:
+    rising = load("games_rising")
+    if not rising.empty:
+        st.markdown("**Rising games** (smaller Steam games and Roblox experiences growing fastest; "
+                    "big established games left out)")
+        st.dataframe(rising[["platform", "game", "status", "players", "players_before", "days_compared", "growth",
+                             "age_days", "url"]],
+                     width="stretch", hide_index=True, column_config={
+                         "players": st.column_config.NumberColumn("players now", format="%d"),
+                         "players_before": st.column_config.NumberColumn("before", format="%d"),
+                         "days_compared": st.column_config.NumberColumn("days apart", format="%d"),
+                         "growth": st.column_config.NumberColumn("growth", format="percent"),
+                         "age_days": st.column_config.NumberColumn("days since release", format="%d"),
+                         "url": st.column_config.LinkColumn("link", display_text="open")})
     if not games.empty:
         st.markdown("**On the rise** (last 3 days vs the 28 before)")
         g = games.assign(source=games["source"].replace(SOURCE_LABELS),

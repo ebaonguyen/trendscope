@@ -103,12 +103,15 @@ def youtube_shorts(context):
         "steam_players": dg.AssetOut(key_prefix="raw", description="Concurrent players, Steam's most-played games."),
         "steam_featured": dg.AssetOut(key_prefix="raw", description="Steam store top sellers / new releases."),
         "steam_apps": dg.AssetOut(key_prefix="raw", description="App id -> name cache."),
+        "steam_tracked": dg.AssetOut(key_prefix="raw", description="Current players for new, top-selling and "
+                                                                   "recently seen games, to measure growth."),
     },
     group_name="ingest", compute_kind="python", can_subset=False,
 )
 def steam_charts(context):
     """Steam Web API + store endpoints. No key needed."""
-    yield from _land_many(context, "steam", steam.ingest, ("steam_players", "steam_featured", "steam_apps"))
+    yield from _land_many(context, "steam", steam.ingest, ("steam_players", "steam_featured", "steam_apps",
+                                                         "steam_tracked"))
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
@@ -242,6 +245,14 @@ def games_now(context) -> pd.DataFrame:
     return df
 
 
+@dg.asset(deps=["stg_steam_tracked", "stg_roblox_games"], group_name="ml", compute_kind="python",
+          description="Smaller games and Roblox experiences growing fastest (big established games left out).")
+def games_rising(context) -> pd.DataFrame:
+    df = score.games_rising()
+    context.add_output_metadata({"games": len(df)})
+    return df
+
+
 @dg.asset(deps=["stg_imgflip_templates", "stg_mastodon_tags", "stg_roblox_games"],
           group_name="ml", compute_kind="python",
           description="Today's top meme templates, Mastodon hashtags and Roblox games (shown while they warm up).")
@@ -290,7 +301,7 @@ score_job = dg.define_asset_job("score_only", selection=dg.AssetSelection.groups
 defs = dg.Definitions(
     assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
             imgflip_templates, mastodon_tags, wiki_pageviews, wiki_top, gtrends,
-            dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, youtube_rising_terms, source_counts, games_now,
+            dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, youtube_rising_terms, source_counts, games_now, games_rising,
             memes_now, media_charts, charts_now, term_visuals],
     asset_checks=[leaderboard_not_empty],
     jobs=[daily_job, ingest_job, transform_job, score_job],

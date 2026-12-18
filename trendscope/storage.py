@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 import pyarrow as pa
+import pyarrow.parquet as pq
 
 from .config import MARTS_DIR, RAW_DIR
 
@@ -42,6 +43,11 @@ SCHEMAS: dict[str, pa.Schema] = {
     "steam_featured": pa.schema([("date", pa.date32()), ("chart", pa.string()), ("rank", pa.int64()),
                                  ("appid", pa.int64()), ("name", pa.string())]),
     "steam_apps": pa.schema([("appid", pa.int64()), ("name", pa.string())]),
+    # Current players (one snapshot per run) for a wider set than the top 100: popular new releases,
+    # top sellers, and every game seen in the last few weeks, so smaller games' growth is measurable.
+    "steam_tracked": pa.schema([("date", pa.date32()), ("fetched_at", pa.timestamp("us", tz="UTC")),
+                                ("appid", pa.int64()), ("name", pa.string()), ("players", pa.int64()),
+                                ("lists", pa.string()), ("released", pa.string())]),
     "twitch_games": pa.schema([("date", pa.date32()), ("fetched_at", pa.timestamp("us", tz="UTC")),
                                ("game_id", pa.string()), ("name", pa.string()), ("viewers", pa.int64()),
                                ("live_channels", pa.int64()), ("rank", pa.int64())]),
@@ -57,7 +63,8 @@ SCHEMAS: dict[str, pa.Schema] = {
                                 ("accounts", pa.int64())]),
     "roblox_games": pa.schema([("date", pa.date32()), ("fetched_at", pa.timestamp("us", tz="UTC")),
                                ("universe_id", pa.int64()), ("name", pa.string()), ("players", pa.int64()),
-                               ("chart", pa.string()), ("rank", pa.int64())]),
+                               ("chart", pa.string()), ("rank", pa.int64()), ("visits", pa.int64()),
+                               ("favorites", pa.int64()), ("created", pa.timestamp("us", tz="UTC"))]),
     "wiki_pageviews": pa.schema(_SIGNAL),
     "wiki_top": pa.schema([("date", pa.date32()), ("article", pa.string()),
                            ("views", pa.int64()), ("rank", pa.int64())]),
@@ -76,7 +83,8 @@ def posts_frame(rows: list[dict]) -> pd.DataFrame:
 def ensure_schemas() -> None:
     for name, schema in SCHEMAS.items():
         path = RAW_DIR / name / "_schema.parquet"
-        if not path.exists():
+        # rewrite when columns were added, so dbt can select them before the first rows land
+        if not path.exists() or pq.read_schema(path).names != schema.names:
             path.parent.mkdir(parents=True, exist_ok=True)
             pa.Table.from_pylist([], schema=schema).to_pandas().to_parquet(path, index=False)
 
