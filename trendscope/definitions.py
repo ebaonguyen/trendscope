@@ -17,6 +17,7 @@ from .config import DBT_DIR
 from .ingest import (
     bluesky,
     charts,
+    gdelt,
     google_trends,
     hackernews,
     imgflip,
@@ -167,6 +168,12 @@ def gtrends(context):
     return _land(context, "gtrends", fetch)
 
 
+@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
+          description="GDELT news articles per day for watchlist terms (no key), last 90 days every run.")
+def gdelt_news(context):
+    return _land(context, "gdelt_news", gdelt.ingest_watchlist)
+
+
 # ---------- transform (dbt) ----------
 
 @dbt_assets(manifest=dbt_project.manifest_path, project=dbt_project)
@@ -289,7 +296,7 @@ score_job = dg.define_asset_job("score_only", selection=dg.AssetSelection.groups
 
 defs = dg.Definitions(
     assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
-            imgflip_templates, mastodon_tags, wiki_pageviews, wiki_top, gtrends,
+            imgflip_templates, mastodon_tags, wiki_pageviews, wiki_top, gtrends, gdelt_news,
             dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, youtube_rising_terms, source_counts, games_now,
             memes_now, media_charts, charts_now, term_visuals],
     asset_checks=[leaderboard_not_empty],

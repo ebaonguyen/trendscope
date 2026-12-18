@@ -58,6 +58,14 @@ models:
       - name: term
         data_tests: [not_null]
 
+  - name: stg_gdelt_news
+    description: GDELT news articles per day for watchlist terms, newest fetch per term-day.
+    columns:
+      - name: term
+        data_tests: [not_null]
+      - name: value
+        data_tests: [not_null]
+
   - name: fct_term_signals
     description: Input to the emergence-scoring ML step.
     columns:

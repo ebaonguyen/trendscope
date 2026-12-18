@@ -1,5 +1,5 @@
 # What to watch. Each category groups discovery sources (subreddits, Bluesky and YouTube Shorts searches),
-# Wikipedia articles (daily pageviews), and Google Trends seed terms.
+# Wikipedia articles (daily pageviews), Google Trends seed terms, and GDELT news terms (articles per day).
 # Unknown or private subreddits are skipped with a warning, so it's safe to experiment.
 
 categories:
@@ -7,6 +7,7 @@ categories:
     subreddits: [popmart, Labubu, squishmallow, Squishies, blindbox, funkopop]
     wikipedia: [Labubu, Pop_Mart, Squishmallows, Sonny_Angel, Funko]
     google_trends: [labubu, squishmallow, sonny angel, crybaby pop mart]
+    gdelt: [labubu, pop mart, squishmallow, sonny angel, blind box]
     bluesky_queries: ["blind box", "pop mart", "collectible", "squishy", "plushie"]
     youtube_queries: ["blind box unboxing", "squishy", "pop mart"]
 
@@ -14,6 +15,7 @@ categories:
     subreddits: [MechanicalKeyboards, keyboards, BudgetAudiophile, gadgets, headphones]
     wikipedia: [Mechanical_keyboard, Keyboard_technology, Nothing_(company)]
     google_trends: [mechanical keyboard, keyboard switches, magnetic switches]
+    gdelt: [mechanical keyboard, nothing phone, magnetic switches]
     bluesky_queries: ["mechanical keyboard", "keyboard switches", "new gadget"]
     youtube_queries: ["keyboard asmr", "tech gadget"]
 
@@ -21,6 +23,7 @@ categories:
     subreddits: [OutOfTheLoop, memes, dankmemes, TikTokCringe, youngpeopleyoutube]
     wikipedia: [Brainrot, Italian_brainrot, Skibidi_Toilet]
     google_trends: [italian brainrot, 6 7 meme]
+    gdelt: [italian brainrot, brainrot, skibidi]
     bluesky_queries: ["meme", "brainrot", "viral trend"]
     youtube_queries: ["meme", "brainrot", "viral trend"]
 
@@ -32,6 +35,7 @@ categories:
     subreddits: [MemeTemplatesOfficial, MemeEconomy, RobloxMemes]
     wikipedia: [Internet_meme, Know_Your_Meme]
     google_trends: []
+    gdelt: []
     bluesky_queries: ["meme template", "meme format", "new meme"]
     youtube_queries: ["roblox meme", "meme format", "pov skit", "roblox funny"]
 
@@ -39,6 +43,7 @@ categories:
     subreddits: [Baking, Desserts, snackexchange, TraderJoes, Costco, FoodPorn]
     wikipedia: [Dubai_chocolate, Crumbl_Cookies, Matcha, Tanghulu, Freeze-dried_candy]
     google_trends: [dubai chocolate, matcha, freeze dried candy, tanghulu]
+    gdelt: [dubai chocolate, matcha, freeze dried candy, tanghulu, crumbl]
     bluesky_queries: ["dessert", "new snack", "viral recipe", "bakery"]
     youtube_queries: ["viral dessert", "new snack review", "food trend"]
 
@@ -46,6 +51,7 @@ categories:
     subreddits: [Sneakers, SkincareAddiction, BeautyGuruChatter, femalefashionadvice]
     wikipedia: [Stanley_(brand), Glossier, Rhode_(brand)]
     google_trends: [stanley cup tumbler, rhode lip case]
+    gdelt: [stanley cup, glossier, rhode skin, sephora kids]
     bluesky_queries: ["skincare", "sneakers", "viral makeup"]
     youtube_queries: ["viral skincare", "sneaker unboxing"]
 
@@ -53,6 +59,7 @@ categories:
     subreddits: [television, movies, Music, anime, podcasts]
     wikipedia: []
     google_trends: []
+    gdelt: [box office, streaming hit]
     bluesky_queries: ["new show", "binge watching", "new album"]
     youtube_queries: ["trailer reaction", "new song"]
 
@@ -60,6 +67,7 @@ categories:
     subreddits: [Pickleball, running, crochet, Pottery, bouldering]
     wikipedia: [Pickleball, Padel, Pilates, Crochet, Bouldering]
     google_trends: [pickleball, padel, run club, pilates]
+    gdelt: [pickleball, padel, run club, pilates, crochet]
     bluesky_queries: ["new hobby", "run club", "crochet"]
     youtube_queries: ["new hobby", "viral challenge"]
 
@@ -69,6 +77,7 @@ categories:
     youtube_queries: ["gaming clip", "new game"]
     wikipedia: []
     google_trends: []
+    gdelt: []
 
 # Steam and Roblox (no key) and Twitch (free app credentials) feed the games category directly.
 games:
@@ -118,6 +127,15 @@ youtube_terms:
   max_per_category: 10
   top_k: 60
 
+# GDELT news coverage (trendscope/ingest/gdelt.py, no key): articles per day mentioning each category's
+# `gdelt` terms, from news sites worldwide. Multi-word terms are matched as exact phrases.
+# One request per term every 5 seconds (GDELT's limit), so 30 terms take about 2.5 minutes.
+news:
+  gdelt:
+    language: english     # sourcelang filter; remove to count every language GDELT translates
+    country: null         # e.g. US to count only US outlets (GDELT country codes)
+    days: 90              # GDELT's DOC API keeps a rolling 3 months
+
 # Hacker News is general tech news, so it gets its own category.
 hackernews:
   category: tech_news
@@ -136,6 +154,7 @@ detection:
   source_overrides:
     google_trends: {recent_days: 7, min_level: 20, min_nonzero_share: 0.7}
     wikipedia: {min_level: 100}         # pageviews/day
+    gdelt: {min_level: 5}               # news articles/day; fewer is a handful of stories, not coverage
 
   # What it takes to make the leaderboard (no padding with weak signals).
   # A series qualifies if it's clearly outside its normal noise (z >= 1.5) with 25%+ growth,
