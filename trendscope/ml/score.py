@@ -97,6 +97,7 @@ def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
     board["gt_confirmed"] = pd.NA
     if cfg.get("confirm_with_google_trends") and not board.empty:
         board = _confirm_with_google_trends(board, as_of, cfg)
+    board = scoring.label_trends(board, _chain_share(board, as_of, cfg["recent_days"]))
     posts = load_posts(as_of - timedelta(days=cfg["recent_days"] + 3))
     hits = _posts_per_term(board, posts)
     board = clustering.cluster_terms(board, posts, hits)
@@ -282,6 +283,16 @@ def _confirm_with_google_trends(board, as_of, cfg):
         min_z = cfg.get("leaderboard", {}).get("min_zscore", 1.5)
         board["gt_confirmed"] = board["term"].map(gt.set_index("term")["zscore"] > min_z).astype("boolean")
     return board
+
+
+def _chain_share(board, as_of, recent_days) -> pd.Series:
+    """term -> share of its recent mentions (distinct accounts) that were chain posts."""
+    if board.empty:
+        return pd.Series(dtype=float)
+    df = _read("""select term, sum(chain_docs) / nullif(sum(docs), 0) as share from int_term_daily
+                  where list_contains(?, term) and signal_date between ? and ? group by term""",
+               [list(board["term"]), as_of - timedelta(days=recent_days - 1), as_of])
+    return df.set_index("term")["share"].astype(float)
 
 
 def _timeseries_for(board, as_of, days=90):

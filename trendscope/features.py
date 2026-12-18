@@ -117,3 +117,33 @@ def extract_terms(text: str, phrases: bool = False) -> set[str]:
     if phrases:
         out |= ngram_phrases(text) | quoted_phrases(text)
     return out
+
+
+# ---------- Chain posts ----------
+# "If you see this, drop a plushie 🧸" copied by dozens of accounts is an internet meme, not
+# demand for plushies. A post's first line, minus punctuation and emoji, is its template; a
+# template posted by CHAIN_MIN_AUTHORS+ different accounts is a chain post. Only social sources
+# (on HN, many people submit the same article title, which isn't a chain).
+CHAIN_SOURCES = {"bluesky"}
+CHAIN_MIN_AUTHORS = 5
+CHAIN_MIN_WORDS = 4      # shorter first lines ("my plushie!") collide by accident
+CHAIN_KEY_WORDS = 6      # last words of the first line: "If you see this..." / "you see this..." match
+CHAIN_CATEGORY = "memes_internet"
+
+
+def chain_key(text: str) -> str | None:
+    first = re.split(r"\n| \| ", text or "", maxsplit=1)[0]
+    toks = raw_tokens(first)
+    return " ".join(toks[-CHAIN_KEY_WORDS:]) if len(toks) >= CHAIN_MIN_WORDS else None
+
+
+def chain_posts(posts):
+    """Boolean Series over posts (needs source, text, author or post_id): True for chain posts."""
+    import pandas as pd
+
+    key = pd.Series([chain_key(t) for t in posts["text"]], index=posts.index)
+    who = posts["author"].fillna(posts["post_id"]) if "author" in posts else posts["post_id"]
+    social = posts["source"].isin(CHAIN_SOURCES) & key.notna()
+    df = pd.DataFrame({"source": posts["source"], "key": key, "who": who})[social]
+    authors = df.groupby(["source", "key"])["who"].transform("nunique")
+    return pd.Series(False, index=posts.index) | (authors >= CHAIN_MIN_AUTHORS).reindex(posts.index, fill_value=False)

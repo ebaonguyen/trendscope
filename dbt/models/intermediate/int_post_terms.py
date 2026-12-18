@@ -3,6 +3,10 @@
 Categories with `phrases: true` in config/sources.yaml (memes_formats) also get 3-4 word
 n-grams and quoted phrases, so catchphrases and video formats like "in this town" are counted.
 
+Chain posts ("If you see this, drop a plushie", copied by many accounts) are internet memes,
+not product demand: they move to the memes_internet category with format "chain_post", so
+they never count toward a product category (see trendscope.features.chain_posts).
+
 Tokenizing is awkward in SQL, so this one step is Python. It reuses the same
 function the ML code and tests use, so there's one definition of a 'term'.
 """
@@ -14,10 +18,13 @@ from pathlib import Path
 def model(dbt, session):
     dbt.config(materialized="table")
     sys.path.insert(0, os.environ.get("TRENDSCOPE_REPO", str(Path.cwd().parent)))  # so `trendscope` imports
-    from trendscope.features import extract_terms, phrase_categories
+    from trendscope.features import CHAIN_CATEGORY, chain_posts, extract_terms, phrase_categories
 
     posts = dbt.ref("stg_posts").df()
     posts = posts[["post_id", "post_date", "source", "category", "author", "score", "text"]]
+    chain = chain_posts(posts)
+    posts["format"] = chain.map({True: "chain_post", False: "post"})
+    posts.loc[chain, "category"] = CHAIN_CATEGORY
     phrase_cats = phrase_categories()
     posts["term"] = [sorted(extract_terms(t, phrases=c in phrase_cats))
                      for t, c in zip(posts["text"], posts["category"], strict=True)]

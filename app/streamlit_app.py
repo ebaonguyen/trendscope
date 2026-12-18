@@ -142,7 +142,7 @@ if group_topics:
                  related=("term", lambda t: ", ".join(list(t)[1:6])), sources=("sources", "first"),
                  velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
                  anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum"),
-                 **({"cooling": ("cooling", "first")} if "cooling" in view else {})))
+                 **{c: (c, "first") for c in ("cooling", "format", "evidence") if c in view}))
 view = view.sort_values("trend_score", ascending=False).head(25).reset_index(drop=True)
 
 # Rank change vs the previous run.
@@ -209,7 +209,7 @@ with tab_details:
     _cooling = view["cooling"] if "cooling" in view else [False] * len(view)  # boards from before this column
     view["stage"] = [glance.stage(v, a, n, cooling=c)
                      for v, a, n, c in zip(view["velocity"], _accel, view["is_new"], _cooling, strict=False)]
-    cols = [c for c in ["term", "category", "stage", "trend_score", "vs_yesterday", "related", "sources", "velocity",
+    cols = [c for c in ["term", "category", "format", "evidence", "stage", "trend_score", "vs_yesterday", "related", "sources", "velocity",
                         "zscore", "recent_docs", "is_new", "anomaly", "gt_confirmed"] if c in view]
     st.dataframe(view[cols], width="stretch", hide_index=True,
                  column_config={"trend_score": st.column_config.ProgressColumn("trend score", min_value=0,

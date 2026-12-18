@@ -20,6 +20,8 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
 
+from ..config import CHART_SOURCES
+
 EPS = 1.0
 MIN_BASELINE_DAYS = 7    # days a source must have collected inside the baseline window to be scored
 COVERED_SHARE = 0.25     # a day counts as collected if the source has >= 25% of its usual rows that day
@@ -204,6 +206,32 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
     for _, g in s.sort_values("emergence_score", ascending=False).groupby("source"):
         keep |= set(g["term"].head(per_source)) & set(agg["term"])
     return agg[agg["term"].isin(keep)].reset_index(drop=True)
+
+
+# Sources that measure people acting (searching, reading, playing, listening, buying) rather than
+# talking. Social mentions alone are buzz, not evidence of demand.
+DEMAND_SOURCES = {"google_trends", "wikipedia", "steam_players", "steam_charts", "twitch_viewers",
+                  "roblox_players", *CHART_SOURCES}
+CHAIN_SHARE = 0.5  # a term whose recent mentions are mostly chain posts is a chain-post trend
+
+
+def label_trends(board: pd.DataFrame, chain_share: pd.Series) -> pd.DataFrame:
+    """Add `format` (chain_post or post) and `evidence` (demand, demand + buzz, buzz only).
+
+    chain_share: term -> share of its recent social mentions that came from chain posts.
+    A Google Trends confirmation counts as demand.
+    """
+    if board.empty:
+        return board.assign(format=pd.Series(dtype=str), evidence=pd.Series(dtype=str))
+    share = board["term"].map(chain_share).fillna(0.0)
+    demand = board["sources"].map(lambda xs: bool(set(xs) & DEMAND_SOURCES))
+    if "gt_confirmed" in board:
+        demand |= board["gt_confirmed"].fillna(False).astype(bool)
+    buzz = board["sources"].map(lambda xs: bool(set(xs) - DEMAND_SOURCES))
+    return board.assign(
+        format=np.where(share >= CHAIN_SHARE, "chain_post", "post"),
+        evidence=np.select([demand & buzz, demand], ["demand + buzz", "demand"], "buzz only"),
+    )
 
 
 def _drop_subsumed(df: pd.DataFrame, share: float = 0.6) -> pd.DataFrame:
