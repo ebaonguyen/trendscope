@@ -1,3 +1,15 @@
 [theme]
 base = "light"
 primaryColor = "#257de0"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f7f9"
+textColor = "#191919"
+borderColor = "#e7e7e7"
+showWidgetBorder = true
+baseRadius = "0.6rem"
+headingFontWeights = [700, 650]
+metricValueFontWeight = 700
+dataframeHeaderBackgroundColor = "#f6f7f9"
+
+[theme.sidebar]
+backgroundColor = "#f6f7f9"

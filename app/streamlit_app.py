@@ -62,13 +62,12 @@ charts_today, media_movers = load("charts_now"), load("media_movers")
 wiki_scores, health = load("trend_scores"), load("source_health")
 visuals = load("term_visuals")
 
-st.title("TrendScope")
+st.title("📈 TrendScope")
 if board.empty:
     st.info("No data yet. Run `make run` (or the daily GitHub Action) to build the marts.")
     st.stop()
 as_of = pd.to_datetime(board["as_of"].iloc[0]).date()
-st.caption(f"Emerging consumer, meme, and food trends from Reddit, Bluesky, YouTube Shorts, Hacker News, Steam, Twitch, "
-           f"Roblox, Imgflip, Mastodon, Wikipedia, Google Trends and daily movie, TV, music, podcast, anime, book and app charts. "
+st.caption(f"What's starting to trend in products, memes, food, games and media, before it peaks. "
            f"Data through **{as_of:%b %d, %Y}**, refreshed daily.")
 COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube": "YouTube Shorts",
                 "hackernews": "HN stories", "wikipedia": "Wikipedia pageview days", "wikipedia_top": "Wikipedia top-article rows",
@@ -76,13 +75,6 @@ COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube":
                 "youtube_view_snapshots": "YouTube view snapshots", "roblox": "Roblox game-days",
                 "imgflip": "Imgflip template-days", "mastodon": "Mastodon hashtag-days",
                 **{s: f"{SOURCE_LABELS[s]} chart rows" for s in CHART_SOURCES}}
-if not counts.empty:
-    live = counts[counts["rows"] > 0].sort_values("rows", ascending=False)
-    warming = set(status.loc[status["status"] != "active", "source"]) if not status.empty else set()
-    warming_note = ", ".join(sorted(SOURCE_LABELS.get(w, w) for w in warming))
-    st.caption("Collecting: " + " · ".join(f"**{COUNT_LABELS.get(r.source, r.source)}** {int(r.rows):,}" for r in live.itertuples())
-               + (f"  \nWarming up (shown in their own tabs, scored once they have 10 days of data): {warming_note}"
-                  if warming_note else ""))
 
 broken = health.loc[health["status"].str.startswith("ALERT"), "dataset"] if not health.empty else []
 if len(broken):
@@ -95,27 +87,51 @@ cats = sorted(board["category"].unique())
 # Every source that has collected data, not only those with scored trends yet.
 scored_sources = {s for row in board["sources"] for s in row}
 all_sources = sorted(scored_sources | (set(status["source"]) if not status.empty else set()))
-f1, f2, f3, f4 = st.columns([3, 3, 1, 1])
-picked = f1.multiselect("Categories", cats, default=cats, format_func=lambda c: c.replace("_", " ").title())
-picked_sources = f2.multiselect("Sources", all_sources, default=all_sources,
-                                format_func=lambda s: SOURCE_LABELS.get(s, s.replace("_", " ").title()),
-                                help="Show terms detected by any of these sources.")
-group_topics = f3.toggle("Group into topics", value=True, help="Collapse related terms (clustered by co-occurrence).")
-new_only = f4.toggle("Brand-new only", value=False)
+STAGES = ["New", "Accelerating", "Peaking", "Steady", "Cooling off", "Fading"]
+_accel_by_term = wiki_scores.groupby("term")["accel"].max() if not wiki_scores.empty else pd.Series(dtype=float)
+board["stage"] = [glance.stage(v, a, n, cooling=c) for v, a, n, c in zip(
+    board["velocity"], board["term"].map(_accel_by_term).fillna(0), board["is_new"],
+    board["cooling"] if "cooling" in board else [False] * len(board), strict=True)]
 
-view = board[board["category"].isin(picked) & board["sources"].map(lambda xs: bool(set(xs) & set(picked_sources)))]
-_status = status.set_index("source")["status"].to_dict() if not status.empty else {}
-_waiting = [x for x in picked_sources if x not in scored_sources]
-if _waiting:
-    _tab_for = {"youtube": "YouTube Shorts", "youtube_views": "YouTube Shorts", "steam_players": "Games",
-                "steam_charts": "Games", "twitch_viewers": "Games", "roblox_players": "Games",
-                "wikipedia": "Wikipedia", "imgflip": "Memes & formats", "mastodon": "Memes & formats",
-                **dict.fromkeys(CHART_SOURCES, "Media & charts")}
-    st.info("No leaderboard terms yet from: " + "; ".join(
-        f"{SOURCE_LABELS.get(x, x)}: {_status.get(x, 'no rising terms today')}"
-        + (f", see the {_tab_for[x]} tab" if x in _tab_for else "") for x in _waiting))
-if new_only:
-    view = view[view["is_new"]]
+# All filters live in one place (sidebar), like most trend tools.
+with st.sidebar:
+    st.header("Filters")
+    query = st.text_input("Search terms", placeholder="e.g. matcha", help="Matches part of a term or topic.")
+    # Empty means "all", so the defaults stay short instead of a wall of chips.
+    picked = st.multiselect("Categories", cats, placeholder="All categories",
+                            format_func=lambda c: c.replace("_", " ").title()) or cats
+    picked_stages = st.pills("Stage", STAGES, selection_mode="multi",
+                             help="New: barely existed before. Accelerating: rising and speeding up. "
+                                  "Peaking: rising but slowing. Cooling off: gave back most of its jump today.")
+    picked_sources = st.multiselect("Sources", all_sources, placeholder="All sources",
+                                    format_func=lambda s: SOURCE_LABELS.get(s, s.replace("_", " ").title()),
+                                    help="Show terms detected by any of these sources.") or all_sources
+    group_topics = st.toggle("Group into topics", value=True, help="Collapse related terms (clustered by co-occurrence).")
+    with st.expander("Data coverage"):
+        if not counts.empty:
+            live = counts[counts["rows"] > 0].sort_values("rows", ascending=False)
+            st.caption("\n".join(f"- **{COUNT_LABELS.get(r.source, r.source)}** {int(r.rows):,}" for r in live.itertuples()))
+        _status = status.set_index("source")["status"].to_dict() if not status.empty else {}
+        _waiting = sorted(SOURCE_LABELS.get(x, x) for x in all_sources if x not in scored_sources)
+        if _waiting:
+            st.caption("Collecting but no rising terms yet (new sources need 10 days of data): " + ", ".join(_waiting))
+
+view = board[board["category"].isin(picked) & board["sources"].map(lambda xs: bool(set(xs) & set(picked_sources)))
+             & board["stage"].isin(picked_stages or STAGES)]
+if query:
+    view = view[view["term"].str.contains(query, case=False, regex=False)
+                | view["topic"].astype(str).str.contains(query, case=False, regex=False)]
+
+# KPI row: the three numbers a skim needs, with change since the previous run.
+_prev = sorted(d for d in history["as_of"].unique() if d != board["as_of"].iloc[0]) if not history.empty else []
+_prev_n = int((history["as_of"] == _prev[-1]).sum()) if _prev else None
+k1, k2, k3, k4 = st.columns(4, border=True)
+k1.metric("Rising terms", len(board), delta=None if _prev_n is None else len(board) - _prev_n,
+          help="Terms that cleared the leaderboard bar today.")
+k2.metric("Brand-new", int(board["is_new"].sum()), help="Barely mentioned in the 4 weeks before.")
+k3.metric("Still accelerating", int((board["stage"] == "Accelerating").sum()))
+k4.metric("Confirmed by 2+ sources", int((board["n_sources_agree"] >= 2).sum()),
+          help="Seen rising independently on more than one source: the most trustworthy signals.")
 
 # ---------- At a glance: #1 per category with pictures, then what's hot right now ----------
 st.subheader("At a glance")
@@ -126,6 +142,90 @@ if _spot:
     st.html(_spot)
 else:
     st.info("No rising trends match these filters.")
+if group_topics:
+    view = (view.sort_values("trend_score", ascending=False)
+            .groupby("topic", as_index=False)
+            .agg(term=("topic", "first"), category=("category", "first"), trend_score=("trend_score", "max"),
+                 related=("term", lambda t: ", ".join(list(t)[1:6])), sources=("sources", "first"),
+                 velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
+                 anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum"),
+                 stage=("stage", "first"),
+                 **{c: (c, "first") for c in ("cooling", "format", "evidence") if c in view}))
+view = view.sort_values("trend_score", ascending=False).head(50).reset_index(drop=True)
+
+# Rank change vs the previous run.
+if _prev:
+    prev = history[history["as_of"] == _prev[-1]].sort_values("trend_score", ascending=False)
+    prev_rank = {t: i + 1 for i, t in enumerate(prev["term"])}
+    view["vs_yesterday"] = [("new" if t not in prev_rank else f"{prev_rank[t] - (i + 1):+d}")
+                            for i, t in enumerate(view["term"])]
+
+st.subheader("All rising trends")
+if view.empty:
+    st.info("Nothing matches these filters.")
+else:
+    st.caption("Click a row to see its details below. Click a column header to sort.")
+    table = glance.trend_table(view, ts, wiki_scores, SOURCE_LABELS)
+    rows = st.dataframe(
+        table, width="stretch", hide_index=True, height=min(35 * len(table) + 38, 460),
+        on_select="rerun", selection_mode="single-row", key="trend_table",
+        column_config={
+            "term": st.column_config.TextColumn("trend"),
+            "growth": st.column_config.NumberColumn("growth", format="%+d%%",
+                                                    help="Last 3 days vs the 4 weeks before. Empty for brand-new terms."),
+            "trend": st.column_config.LineChartColumn("last 30 days"),
+            "score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.0f"),
+            "sources": st.column_config.ListColumn("seen on"),
+            "started": st.column_config.DateColumn("first seen", format="MMM D"),
+        }).selection.rows
+
+    # Detail panel for the picked row (the top trend until one is clicked).
+    term = table["term"].iloc[rows[0] if rows else 0]
+    r = view[view["term"] == term].iloc[0]
+    v = visuals.set_index("key").to_dict("index").get(" ".join(term.lower().split()), {}) if not visuals.empty else {}
+    with st.container(border=True):
+        info, chart = st.columns([2, 3], gap="large")
+        with info:
+            if isinstance(v.get("image_url"), str):
+                st.image(v["image_url"], width="stretch")
+            st.markdown(f"### {term}")
+            st.caption(f"{r['category'].replace('_', ' ').title()} · {r['stage']}"
+                       + (f" · {v['description']}" if isinstance(v.get("description"), str) else ""))
+            m1, m2, m3 = st.columns(3)
+            m1.metric("Growth", glance.growth_label(r["velocity"], r["stage"] == "New")[0])
+            m2.metric("Score", f"{r['trend_score']:.0f}")
+            m3.metric("Sources", len(r["sources"]))
+            if isinstance(r.get("related"), str) and r["related"]:
+                st.caption(f"Related: {r['related']}")
+        with chart:
+            s = ts[ts["term"] == term]
+            if s.empty:
+                st.caption("No time series for this term.")
+            else:
+                # Sources have wildly different units, so index each to its own early average = 100.
+                fig2 = go.Figure()
+                for src, g in s.groupby("source"):
+                    g = g.sort_values("date")
+                    base = g["value"].head(max(len(g) // 2, 1)).mean() or 1
+                    fig2.add_trace(go.Scatter(
+                        x=g["date"], y=g["value"] / base * 100, mode="lines", name=SOURCE_LABELS.get(src, src),
+                        line=dict(width=2, color=SOURCE_COLORS.get(src, "#666666"), dash=SOURCE_DASH.get(src, "solid")),
+                        hovertemplate="%{x|%b %d}: %{y:.0f}<extra>" + SOURCE_LABELS.get(src, src) + "</extra>"))
+                fig2.update_layout(height=280, margin=dict(l=0, r=0, t=10, b=0), hovermode="x unified",
+                                   yaxis_title="Index (early avg = 100)", plot_bgcolor="white",
+                                   legend=dict(orientation="h", y=-0.2), xaxis=dict(gridcolor="#eeeeee"),
+                                   yaxis=dict(gridcolor="#eeeeee"))
+                st.plotly_chart(fig2, width="stretch")
+        p = posts[posts["term"] == term]
+        if not p.empty:
+            st.markdown("**What people are posting**")
+            for x in p.itertuples():
+                unit = "views" if x.source == "youtube" else "pts"
+                title = str(x.title).replace("\n", " ")[:120]
+                st.markdown(f"- [{title}]({x.url}) · {SOURCE_LABELS.get(x.source, x.source)} · {x.score:,} {unit}"
+                            if x.url else f"- {title}")
+
+# Picture strips: what is hot right now on the visual sources.
 _games_title, _games_html = glance.games_strip(games, games_today, visuals, SOURCE_LABELS)
 _strips = [("▶️ Fastest-growing YouTube Shorts", glance.shorts_strip(
                shorts[~shorts["category"].isin(set(cats) - set(picked))] if not shorts.empty else shorts)),
@@ -135,80 +235,13 @@ if _strips:
     for _tab, (_t, _h) in zip(st.tabs([t for t, _ in _strips]), _strips, strict=True):
         with _tab:
             _tab.html(_h)
-if group_topics:
-    view = (view.sort_values("trend_score", ascending=False)
-            .groupby("topic", as_index=False)
-            .agg(term=("topic", "first"), category=("category", "first"), trend_score=("trend_score", "max"),
-                 related=("term", lambda t: ", ".join(list(t)[1:6])), sources=("sources", "first"),
-                 velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
-                 anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum"),
-                 **{c: (c, "first") for c in ("cooling", "format", "evidence") if c in view}))
-view = view.sort_values("trend_score", ascending=False).head(25).reset_index(drop=True)
-
-# Rank change vs the previous run.
-if not history.empty:
-    prev_day = sorted(d for d in history["as_of"].unique() if d != board["as_of"].iloc[0])
-    if prev_day:
-        prev = history[history["as_of"] == prev_day[-1]].sort_values("trend_score", ascending=False)
-        prev_rank = {t: i + 1 for i, t in enumerate(prev["term"])}
-        view["vs_yesterday"] = [("new" if t not in prev_rank else f"{prev_rank[t] - (i + 1):+d}")
-                                for i, t in enumerate(view["term"])]
-
-k1, k2, k3 = st.columns(3)
-k1.metric("Emerging terms", len(board))
-k2.metric("Brand-new this week", int(board["is_new"].sum()))
-k3.metric("Confirmed by 2+ sources", int((board["n_sources_agree"] >= 2).sum()))
-
-left, right = st.columns([3, 2])
-with left:
-    st.subheader("Leaderboard")
-    top = view.head(15).iloc[::-1]
-    fig = go.Figure(go.Bar(
-        x=top["trend_score"], y=top["term"], orientation="h", marker_color=SERIES_1,
-        customdata=top[["category", "velocity", "zscore"]],
-        hovertemplate="<b>%{y}</b><br>score %{x:.1f}<br>%{customdata[0]}"
-                      "<br>velocity %{customdata[1]:.2f} (log2 growth)<br>z-score %{customdata[2]:.1f}<extra></extra>",
-    ))
-    fig.update_layout(height=480, margin=dict(l=0, r=10, t=10, b=30), xaxis_title="Trend score",
-                      plot_bgcolor="white", bargap=0.35, xaxis=dict(gridcolor="#eeeeee"))
-    st.plotly_chart(fig, width="stretch")
-
-with right:
-    st.subheader("Drill down")
-    term = st.selectbox("Term", view["term"].tolist())
-    s = ts[ts["term"] == term].copy()
-    if s.empty:
-        st.write("No time series for this term.")
-    else:
-        # Sources have wildly different units, so index each to its own early average = 100.
-        fig2 = go.Figure()
-        for src, g in s.groupby("source"):
-            g = g.sort_values("date")
-            base = g["value"].head(max(len(g) // 2, 1)).mean() or 1
-            fig2.add_trace(go.Scatter(
-                x=g["date"], y=g["value"] / base * 100, mode="lines", name=SOURCE_LABELS.get(src, src),
-                line=dict(width=2, color=SOURCE_COLORS.get(src, "#666666"), dash=SOURCE_DASH.get(src, "solid")),
-                hovertemplate="%{x|%b %d}: %{y:.0f}<extra>" + SOURCE_LABELS.get(src, src) + "</extra>"))
-        fig2.update_layout(height=300, margin=dict(l=0, r=0, t=10, b=0), hovermode="x unified",
-                           yaxis_title="Index (early avg = 100)", plot_bgcolor="white",
-                           legend=dict(orientation="h", y=-0.2), xaxis=dict(gridcolor="#eeeeee"),
-                           yaxis=dict(gridcolor="#eeeeee"))
-        st.plotly_chart(fig2, width="stretch")
-    p = posts[posts["term"] == term]
-    for r in p.itertuples():
-        unit = "views" if r.source == "youtube" else "pts"
-        label = SOURCE_LABELS.get(r.source, r.source)
-        st.markdown(f"- [{r.title}]({r.url}) · {label} · {r.score:,} {unit}" if r.url else f"- {r.title}")
 
 tab_details, tab_map, tab_yt, tab_memes, tab_games, tab_media, tab_wiki, tab_sources, tab_review = st.tabs(
-    ["Details", "Trend map", "YouTube Shorts", "Memes & formats", "Games", "Media & charts", "Watchlist", "Data sources",
-     "Review"])
+    [":material/table: Details", ":material/scatter_plot: Trend map", ":material/smart_display: YouTube Shorts",
+     ":material/mood: Memes & formats", ":material/sports_esports: Games", ":material/movie: Media & charts",
+     ":material/visibility: Watchlist", ":material/database: Data sources", ":material/rate_review: Review"])
 
 with tab_details:
-    _accel = view["term"].map(wiki_scores.groupby("term")["accel"].max()).fillna(0) if not wiki_scores.empty else 0
-    _cooling = view["cooling"] if "cooling" in view else [False] * len(view)  # boards from before this column
-    view["stage"] = [glance.stage(v, a, n, cooling=c)
-                     for v, a, n, c in zip(view["velocity"], _accel, view["is_new"], _cooling, strict=False)]
     cols = [c for c in ["term", "category", "format", "evidence", "stage", "trend_score", "vs_yesterday", "related", "sources", "velocity",
                         "zscore", "recent_docs", "is_new", "anomaly", "gt_confirmed"] if c in view]
     st.dataframe(view[cols], width="stretch", hide_index=True,
