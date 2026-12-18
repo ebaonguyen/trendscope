@@ -29,138 +29,188 @@
     "start": "2026-11-24",
     "end": "2026-12-16",
     "horizon": 7,
-    "git": "847793e+dirty",
+    "git": "fbfa0ac+dirty",
     "data_key": "733f7c96bab9a671",
     "labels_marked": 76
   },
   "results": {
     "baseline": {
       "days_with_board": 23,
-      "flags": 201,
-      "unique_terms": 65,
-      "avg_board": 8.7,
-      "hold_rate": 0.362,
-      "labelled": 48,
-      "precision": 0.708,
-      "held_judged": 163,
-      "turnover_overlap": 0.536,
-      "one_day_terms": 0.308,
-      "spike_flags": 0.144,
+      "flags": 136,
+      "unique_terms": 58,
+      "avg_board": 5.9,
+      "board_overlap": 0.37,
+      "hold_rate": 0.167,
+      "labelled": 42,
+      "precision": 0.667,
+      "real_found": 28,
+      "noise_flagged": 14,
+      "lead_days_real": 0.0,
+      "held_judged": 108,
+      "one_day_terms": 0.345,
+      "spike_flags": 0.213,
       "labelled_real": 45,
-      "recall_labelled": 0.756,
-      "hold_first_half": 0.412,
-      "hold_second_half": 0.288,
+      "recall_labelled": 0.622,
+      "hold_first_half": 0.262,
+      "hold_second_half": 0.043,
       "by_category": {
         "collectibles_toys": {
-          "n": 24,
-          "hold_rate": 0.417
+          "n": 13,
+          "hold_rate": 0.231,
+          "labelled": 4,
+          "precision": 1.0
         },
         "fashion_beauty": {
-          "n": 14,
-          "hold_rate": 0.786
+          "n": 3,
+          "hold_rate": 0.0,
+          "labelled": 1,
+          "precision": 1.0
         },
         "food_desserts": {
-          "n": 13,
-          "hold_rate": 0.385
+          "n": 4,
+          "hold_rate": 0.0,
+          "labelled": 2,
+          "precision": 0.0
         },
         "games": {
           "n": 4,
-          "hold_rate": 0.0
+          "hold_rate": 0.0,
+          "labelled": 5,
+          "precision": 0.8
         },
         "memes_internet": {
-          "n": 21,
-          "hold_rate": 0.048
+          "n": 20,
+          "hold_rate": 0.0,
+          "labelled": 10,
+          "precision": 0.0
         },
         "tech_gadgets": {
-          "n": 23,
-          "hold_rate": 0.739
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 1,
+          "precision": 1.0
         },
         "tech_news": {
           "n": 64,
-          "hold_rate": 0.234
+          "hold_rate": 0.234,
+          "labelled": 19,
+          "precision": 0.95
         }
       },
       "by_source": {
         "bluesky": {
           "n": 28,
-          "hold_rate": 0.0
+          "hold_rate": 0.0,
+          "labelled": 17,
+          "precision": 0.24
         },
         "google_trends": {
-          "n": 55,
-          "hold_rate": 0.745
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 2,
+          "precision": 1.0
         },
         "hackernews": {
           "n": 64,
-          "hold_rate": 0.234
+          "hold_rate": 0.234,
+          "labelled": 19,
+          "precision": 0.95
         },
         "wikipedia": {
           "n": 16,
-          "hold_rate": 0.188
+          "hold_rate": 0.188,
+          "labelled": 4,
+          "precision": 1.0
         }
       }
     },
     "g2_p01": {
       "days_with_board": 23,
-      "flags": 238,
-      "unique_terms": 82,
-      "avg_board": 10.3,
-      "hold_rate": 0.323,
-      "labelled": 54,
-      "precision": 0.667,
-      "held_judged": 195,
-      "turnover_overlap": 0.492,
-      "one_day_terms": 0.341,
-      "spike_flags": 0.139,
+      "flags": 173,
+      "unique_terms": 75,
+      "avg_board": 7.5,
+      "board_overlap": 0.36,
+      "hold_rate": 0.157,
+      "labelled": 48,
+      "precision": 0.625,
+      "real_found": 30,
+      "noise_flagged": 16,
+      "lead_days_real": 0.0,
+      "held_judged": 140,
+      "one_day_terms": 0.373,
+      "spike_flags": 0.191,
       "labelled_real": 45,
-      "recall_labelled": 0.8,
-      "hold_first_half": 0.376,
-      "hold_second_half": 0.244,
+      "recall_labelled": 0.667,
+      "hold_first_half": 0.247,
+      "hold_second_half": 0.034,
       "by_category": {
         "collectibles_toys": {
-          "n": 25,
-          "hold_rate": 0.4
+          "n": 14,
+          "hold_rate": 0.214,
+          "labelled": 4,
+          "precision": 1.0
         },
         "fashion_beauty": {
-          "n": 15,
-          "hold_rate": 0.733
+          "n": 4,
+          "hold_rate": 0.0,
+          "labelled": 2,
+          "precision": 0.5
         },
         "food_desserts": {
-          "n": 16,
-          "hold_rate": 0.312
+          "n": 7,
+          "hold_rate": 0.0,
+          "labelled": 3,
+          "precision": 0.0
         },
         "games": {
           "n": 4,
-          "hold_rate": 0.0
+          "hold_rate": 0.0,
+          "labelled": 6,
+          "precision": 0.67
         },
         "memes_internet": {
-          "n": 21,
-          "hold_rate": 0.048
+          "n": 20,
+          "hold_rate": 0.0,
+          "labelled": 10,
+          "precision": 0.0
         },
         "tech_gadgets": {
-          "n": 23,
-          "hold_rate": 0.739
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 1,
+          "precision": 1.0
         },
         "tech_news": {
           "n": 91,
-          "hold_rate": 0.209
+          "hold_rate": 0.209,
+          "labelled": 22,
+          "precision": 0.91
         }
       },
       "by_source": {
         "bluesky": {
           "n": 33,
-          "hold_rate": 0.0
+          "hold_rate": 0.0,
+          "labelled": 20,
+          "precision": 0.2
         },
         "google_trends": {
-          "n": 55,
-          "hold_rate": 0.745
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 2,
+          "precision": 1.0
         },
         "hackernews": {
           "n": 91,
-          "hold_rate": 0.209
+          "hold_rate": 0.209,
+          "labelled": 22,
+          "precision": 0.91
         },
         "wikipedia": {
           "n": 16,
-          "hold_rate": 0.188
+          "hold_rate": 0.188,
+          "labelled": 4,
+          "precision": 1.0
         }
       }
     }

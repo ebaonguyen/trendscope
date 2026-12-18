@@ -22,17 +22,21 @@ fast fails it; a slow evergreen term passes it.
 | flags / unique_terms / avg_board | board size | context, never a goal: more flags is not better |
 | held_judged | flags with a `held` value | the sample size behind hold_rate |
 | hold_rate | share of judged flags that held | primary persistence metric; ≈ 1 − false-positive rate under the proxy |
-| turnover_overlap | mean Jaccard of consecutive boards | stability; higher = steadier board |
+| board_overlap | mean Jaccard of consecutive boards | stability; higher = steadier board |
 | one_day_terms | share of terms on the board for one day only | blips |
 | spike_flags | flags with > ⅔ of the recent window on one day | spike sensitivity |
 | precision / labelled | real ÷ marked, over unique flagged terms with a verdict in `data/review/leaderboard_review.csv` | ground truth, but tiny samples |
+| real_found / noise_flagged | labelled real / noise terms the variant flagged | found trends and false positives (labelled only) |
+| lead_days_real | median days from first flag to the series' peak, over real terms | earliness (internal) |
 | recall_labelled / labelled_real | share of terms marked `real` that the variant flagged in the range | missed trends (only among labelled terms) |
 | by_category / by_source | hold_rate with n | where a change helps or hurts |
 | added / dropped | terms only one side flagged, with held | read these by hand: they are the actual change |
 
-**Not measurable yet:** discovery lead time (needs an external "went mainstream" date per real term;
-`first_seen` in the review log is our own first flag, so it can't measure itself) and true recall (needs
-labels for terms we never flagged). Say so in reports instead of approximating silently.
+**Lead time** is measured from our own data only: `days_to_peak` per flag = days from the flag to the
+series' peak (within the baseline window before and the data after), and `lead_days_real` = the median over
+terms labelled real, counted from their first flag. Positive = flagged before the peak. It is not lead time
+versus the outside world (no external "went mainstream" date). **True recall** (labels for terms we never
+flagged) isn't measurable; `recall_labelled` only covers labelled terms. Say so in reports.
 
 ## Rules
 
@@ -53,7 +57,9 @@ labels for terms we never flagged). Say so in reports instead of approximating s
 The replay must use only what was knowable on day D. Known leaks (from the scoring audit):
 
 - **Google Trends rescaling:** `stg_gtrends` keeps the newest fetch per term, and Google rescales each fetch
-  to its own window maximum, so day D sees values scaled with later data. Affects Google Trends series.
+  to its own window maximum. Fixed in the replay (#21): `backtest._known_on` gives each day the newest fetch
+  that existed then (the experiment runner uses it too). Days before the first stored fetch have no Google
+  Trends data. Live daily scoring still uses the newest fetch, which is correct for "today".
 - **Chain-post share** and **first_seen / is_new** use whatever history is passed in; check that a variant
   doesn't read beyond `sig[sig.date <= as_of]` (the `scores_transform` gets exactly that frame).
 - **Labels:** verdicts were given after the fact. Tuning thresholds on the same labelled terms you report

@@ -26,13 +26,13 @@ With r̄, b̄ the means over collected days of R and B:
 - **g2** (post sources only, `_log_likelihood` / `signed_g2`): Dunning log-likelihood of k₁ of n₁ authors in R vs k₀ of n₀ in B, signed by direction. 10.83 ≈ p < 0.001 for one test.
 - **is_new**: first non-zero day ≥ start of R − 7 days (history visible to the call only).
 - **cooling**: last collected day in R < b̄ + ½(max_R − b̄) and max_R > b̄. Label only.
-- **anomaly**: IsolationForest (200 trees, contamination 5%, seed 42) on v, z, accel, log levels; only upward outliers; skipped under 20 series.
-- **emergence_score** `E = 100 · [0.45·clip(z,0,10)/10 + 0.35·clip(v,0,5)/5 + 0.10·[accel>0] + 0.10·[anomaly]] · (0.5 + 0.5·S) · (1.15 if new)`, with `S = log1p(support) / max over the same call` (support = recent docs, else r̄). Weights: `scoring.WEIGHTS`.
+- **emergence_score** `E = 100 · [0.45·clip(z,0,10)/10 + 0.35·clip(v,0,5)/5 + 0.10·[accel>0]] · (0.5 + 0.5·S) · (1.15 if new)`
+  (an IsolationForest term was removed in #21; it changed no board in the Nov 24 - Dec 16 backtest), with `S = log1p(support) / max over the same call` (support = recent docs, else r̄). Weights: `scoring.WEIGHTS`.
 
 ## Leaderboard (`leaderboard`)
 
 1. Eligible: `E ≥ min_score (10)` and (`z ≥ 1.5 and v ≥ 0.32` or `z ≥ 0.75 and v ≥ 0.58`) and, for post sources, `g2 ≥ min_g2 (10.83)`.
-2. Merge spellings with `term_key` (no `#`, no spaces, singular). Best series gives term/category/cooling; v, z, docs, new, anomaly are maxima.
+2. Merge spellings with `term_key` (no `#`, no spaces, singular). Best series gives term/category/cooling; v, z, docs, new are maxima.
 3. **Corroboration:** `n_sources_agree` = distinct sources in the group with z > 2; `trend_score = max E × (1 + 0.25·max(n − 1, 0))`.
 4. `_drop_subsumed` (a word ≥ 60% covered by a phrase; near-duplicate phrases within 5%), ≤ `max_per_category` (12) per category, top `top_k` (50) plus each source's top 5.
 
@@ -59,8 +59,8 @@ measured or still needs a backtest. Numbers are on ~200 flags and only a handful
 | 9 | Novelty bonus fires for most terms of a source that just finished warming up | measured | `is_new` |
 | 10 | Cooling flips ~37% day to day | measured | `cooling` |
 | 11 | One rule set for all categories; hold rate ranges from ~5% (memes) to ~74% (gadgets) | measured | `detection.leaderboard` |
-| 12 | Google Trends check skips the level/flicker filters; replay sees rescaled values (leak) | verified in code | `_confirm_with_google_trends`, `stg_gtrends.sql` |
-| 13 | IsolationForest forces ~5% outliers per batch | verified in code | `_isolation_flags` |
+| 12 | ~~Google Trends check skips the level/flicker filters; replay sees rescaled values~~ | fixed in #21 (`_source_filters`, `backtest._known_on`) | — |
+| 13 | ~~IsolationForest forces ~5% outliers per batch~~ | removed in #21 | — |
 
 Design and run experiments for these with the `trend-detection-research` skill; never by editing
 production code first (decision [0003](decisions/0003-scoring-baseline-and-gates.md)).

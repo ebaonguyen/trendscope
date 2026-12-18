@@ -137,13 +137,16 @@ def tier_regress(ref: str) -> list[dict]:
     spec = {"id": f"regress_vs_{rev}", "hypothesis": f"working tree vs {ref} ({rev})", "start": str(start),
             "end": str(end), "variants": [{"name": "baseline"}]}
     work = experiment.run(spec, out_dir=ROOT / ".cache" / "harness" / "regress")
-    ref_flags = pd.read_csv(ref_csv, parse_dates=["as_of"]).assign(spike_share=None)
+    ref_flags = pd.read_csv(ref_csv, parse_dates=["as_of"])
+    for col in ("spike_share", "days_to_peak"):  # older refs don't write these
+        if col not in ref_flags:
+            ref_flags[col] = pd.NA
     ref_flags["as_of"] = ref_flags["as_of"].dt.date
     from trendscope import review
 
     ref_m = experiment.metrics(ref_flags, review.load())
     new_m = work["results"]["baseline"]
-    keys = ["flags", "unique_terms", "hold_rate", "turnover_overlap", "one_day_terms", "precision"]
+    keys = ["flags", "unique_terms", "hold_rate", "board_overlap", "one_day_terms", "precision"]
     rows = [f"{k:>16}: {ref_m.get(k)} -> {new_m.get(k)}" for k in keys]
     new_flags = pd.read_csv(Path(work["out_dir"]) / "flags_baseline.csv")
     added, dropped = set(new_flags["term"]) - set(ref_flags["term"]), set(ref_flags["term"]) - set(new_flags["term"])

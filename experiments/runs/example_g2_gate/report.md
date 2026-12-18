@@ -2,36 +2,39 @@
 
 **Hypothesis:** Lowering the G2 gate for post sources from p < 0.001 (10.83) to p < 0.01 (6.63) admits more real post-source trends without lowering the share of flags that hold their rise.
 
-Range 2026-11-24 to 2026-12-16, horizon 7 days, code 847793e+dirty, data 733f7c96bab9a671.
+Range 2026-11-24 to 2026-12-16, horizon 7 days, code fbfa0ac+dirty, data 733f7c96bab9a671.
 
 | metric | baseline | g2_p01 |
 |---|---:|---:|
-| flags | 201 | 238 |
-| unique_terms | 65 | 82 |
-| avg_board | 8.7 | 10.3 |
-| held_judged | 163 | 195 |
-| hold_rate | 0.362 | 0.323 |
-| hold_first_half | 0.412 | 0.376 |
-| hold_second_half | 0.288 | 0.244 |
-| turnover_overlap | 0.536 | 0.492 |
-| one_day_terms | 0.308 | 0.341 |
-| spike_flags | 0.144 | 0.139 |
-| labelled | 48 | 54 |
-| precision | 0.708 | 0.667 |
+| flags | 136 | 173 |
+| unique_terms | 58 | 75 |
+| avg_board | 5.9 | 7.5 |
+| held_judged | 108 | 140 |
+| hold_rate | 0.167 | 0.157 |
+| hold_first_half | 0.262 | 0.247 |
+| hold_second_half | 0.043 | 0.034 |
+| board_overlap | 0.37 | 0.36 |
+| one_day_terms | 0.345 | 0.373 |
+| spike_flags | 0.213 | 0.191 |
+| labelled | 42 | 48 |
+| precision | 0.667 | 0.625 |
+| real_found | 28 | 30 |
+| noise_flagged | 14 | 16 |
 | labelled_real | 45 | 45 |
-| recall_labelled | 0.756 | 0.8 |
+| recall_labelled | 0.622 | 0.667 |
+| lead_days_real | 0.0 | 0.0 |
 
-## Hold rate by category (judged flags)
+## By category: hold rate (judged flags), label precision (labelled terms)
 
 | category | baseline | g2_p01 |
 |---|---:|---:|
-| collectibles_toys | 0.417 (n=24) | 0.4 (n=25) |
-| fashion_beauty | 0.786 (n=14) | 0.733 (n=15) |
-| food_desserts | 0.385 (n=13) | 0.312 (n=16) |
-| games | 0.0 (n=4) | 0.0 (n=4) |
-| memes_internet | 0.048 (n=21) | 0.048 (n=21) |
-| tech_gadgets | 0.739 (n=23) | 0.739 (n=23) |
-| tech_news | 0.234 (n=64) | 0.209 (n=91) |
+| collectibles_toys | 0.231 (n=13), prec 1.0 (n=4) | 0.214 (n=14), prec 1.0 (n=4) |
+| fashion_beauty | 0.0 (n=3), prec 1.0 (n=1) | 0.0 (n=4), prec 0.5 (n=2) |
+| food_desserts | 0.0 (n=4), prec 0.0 (n=2) | 0.0 (n=7), prec 0.0 (n=3) |
+| games | 0.0 (n=4), prec 0.8 (n=5) | 0.0 (n=4), prec 0.67 (n=6) |
+| memes_internet | 0.0 (n=20), prec 0.0 (n=10) | 0.0 (n=20), prec 0.0 (n=10) |
+| tech_gadgets | None (n=0), prec 1.0 (n=1) | None (n=0), prec 1.0 (n=1) |
+| tech_news | 0.234 (n=64), prec 0.95 (n=19) | 0.209 (n=91), prec 0.91 (n=22) |
 
 ## g2_p01 vs baseline
 

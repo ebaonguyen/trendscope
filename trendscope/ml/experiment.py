@@ -89,11 +89,22 @@ def _transform(path: str | None):
     return getattr(importlib.import_module(mod), fn)
 
 
+def _fetches_key(fetches: dict | None) -> str:
+    if not fetches:
+        return "nogt"
+    h = hashlib.sha256()
+    for run in sorted(fetches):
+        h.update(str(run).encode() + _fingerprint(fetches[run]).encode())
+    return h.hexdigest()[:12]
+
+
 def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, transform=None,
-           cache: bool = True, data_key: str | None = None) -> pd.DataFrame:
+           cache: bool = True, data_key: str | None = None, fetches: dict | None = None) -> pd.DataFrame:
     """backtest.replay with a score cache, an optional scores transform and a spike measure per flag.
 
-    With no transform it returns the same rows as backtest.replay (tests/test_experiment.py checks this).
+    fetches: Google Trends fetches by run day (backtest.gtrends_fetches()), so each day sees only the fetch
+    that existed then. With no transform it returns the same rows as backtest.replay
+    (tests/test_experiment.py checks this).
     """
     sig = sig.assign(date=pd.to_datetime(sig["date"]).dt.date)
     last = sig["date"].max()
@@ -101,19 +112,23 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, tra
     series = sig.groupby(["source", "category", "term", "date"])["value"].sum().sort_index()
     overrides = cfg.get("source_overrides", {})
     score_cfg = json.dumps({k: cfg.get(k) for k in SCORE_KEYS}, sort_keys=True, default=str)
-    key_base = f"{data_key or _fingerprint(sig)}-{_code_fingerprint()}-{hashlib.sha256(score_cfg.encode()).hexdigest()[:12]}"
+    key_base = (f"{data_key or _fingerprint(sig)}-{_fetches_key(fetches)}-{_code_fingerprint()}-"
+                f"{hashlib.sha256(score_cfg.encode()).hexdigest()[:12]}")
     rows = []
     for as_of in days:
         path = CACHE_DIR / key_base / f"{as_of}.parquet"
+        known = None
         if cache and path.exists():
             scores = pd.read_parquet(path)
         else:
-            scores, _ = score.compute_scores(sig[sig["date"] <= as_of], as_of, cfg)
+            known = backtest._known_on(sig, as_of, fetches)
+            scores, _ = score.compute_scores(known, as_of, cfg)
             if cache and not scores.empty:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 scores.to_parquet(path, index=False)
         if transform is not None and not scores.empty:
-            scores = transform(scores, sig[sig["date"] <= as_of], as_of, cfg)
+            known = backtest._known_on(sig, as_of, fetches) if known is None else known
+            scores = transform(scores, known, as_of, cfg)
         if scores.empty:
             continue
         board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
@@ -125,19 +140,25 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, tra
         for b in board.itertuples():
             t = top.loc[b.term]
             recent = overrides.get(t["source"], {}).get("recent_days", cfg["recent_days"])
-            s = series.loc[(t["source"], t["category"], b.term)]
+            try:
+                s = series.loc[(t["source"], t["category"], b.term)]
+            except KeyError:  # a series only an older Google Trends fetch had
+                s = pd.Series(dtype=float)
             window = s[(s.index > as_of - timedelta(days=recent)) & (s.index <= as_of)]
             spike = float(window.max() / window.sum()) if window.sum() > 0 else None
             held = pd.NA
-            if complete:
+            if complete and len(s):
                 cdays = s.index if t["source"] in scoring.WATCHLIST_SOURCES else covered.index[covered[t["source"]]]
                 held = backtest._held(s, cdays, as_of - timedelta(days=recent - 1), as_of, horizon,
                                       cfg["baseline_days"])
+            after = s[s.index >= as_of - timedelta(days=cfg["baseline_days"])]
+            peak = (after.idxmax() - as_of).days if len(after) else pd.NA
             rows.append({"as_of": as_of, "term": b.term, "category": b.category, "source": t["source"],
                          "trend_score": b.trend_score, "zscore": t["zscore"], "velocity": t["velocity"],
-                         "is_new": t["is_new"], "cooling": t["cooling"], "held": held, "spike_share": spike})
+                         "is_new": t["is_new"], "cooling": t["cooling"], "held": held, "days_to_peak": peak,
+                         "spike_share": spike})
     return pd.DataFrame(rows, columns=["as_of", "term", "category", "source", "trend_score", "zscore", "velocity",
-                                       "is_new", "cooling", "held", "spike_share"])
+                                       "is_new", "cooling", "held", "days_to_peak", "spike_share"])
 
 
 def _rate(held: pd.Series) -> dict:
@@ -146,27 +167,32 @@ def _rate(held: pd.Series) -> dict:
 
 
 def metrics(flags: pd.DataFrame, labels: pd.DataFrame | None = None) -> dict:
-    """backtest.summarize plus stability, spikes, labelled recall and per-category / per-source hold."""
+    """backtest.summarize (board, overlap, hold, precision, real found, noise, lead days) plus spikes, labelled
+    recall, half-split stability and per-category / per-source hold and label precision."""
     out = backtest.summarize(flags, labels)
     if flags.empty:
         return out
-    boards = flags.groupby("as_of")["term"].apply(set).sort_index()
-    jac = [len(a & b) / len(a | b) for a, b in zip(boards.iloc[:-1], boards.iloc[1:], strict=False) if a | b]
     days_on = flags.groupby("term")["as_of"].nunique()
     out["held_judged"] = int(flags["held"].notna().sum())
-    out["turnover_overlap"] = round(sum(jac) / len(jac), 3) if jac else None  # mean Jaccard of consecutive boards
     out["one_day_terms"] = round(float((days_on == 1).mean()), 3)
-    out["spike_flags"] = round(float((flags["spike_share"].dropna() > SPIKE_SHARE).mean()), 3)
+    out["spike_flags"] = round(float((pd.to_numeric(flags["spike_share"], errors="coerce").dropna() > SPIKE_SHARE)
+                                     .mean()), 3)
     if labels is not None and not labels.empty:
         real = set(labels.loc[labels["verdict"] == "real", "term"])
         out["labelled_real"] = len(real)
         out["recall_labelled"] = round(len(real & set(flags["term"])) / len(real), 3) if real else None
     days = sorted(flags["as_of"].unique())
-    mid = days[len(days) // 2] if days else None
+    mid = days[len(days) // 2]
     out["hold_first_half"] = _rate(flags.loc[flags["as_of"] < mid, "held"])["hold_rate"]
     out["hold_second_half"] = _rate(flags.loc[flags["as_of"] >= mid, "held"])["hold_rate"]
     out["by_category"] = {c: _rate(g["held"]) for c, g in flags.groupby("category")}
     out["by_source"] = {s: _rate(g["held"]) for s, g in flags.groupby("source")}
+    if labels is not None and not labels.empty:
+        for by in ("category", "source"):
+            b = backtest.breakdown(flags, labels, by)
+            for k, r in b.iterrows():
+                out[f"by_{by}"].setdefault(k, {"n": 0, "hold_rate": None})
+                out[f"by_{by}"][k].update(labelled=int(r["labelled"]), precision=float(r["precision"]))
     return out
 
 
@@ -207,8 +233,8 @@ def _git_rev() -> str:
 
 
 METRIC_ROWS = ["flags", "unique_terms", "avg_board", "held_judged", "hold_rate", "hold_first_half",
-               "hold_second_half", "turnover_overlap",
-               "one_day_terms", "spike_flags", "labelled", "precision", "labelled_real", "recall_labelled"]
+               "hold_second_half", "board_overlap", "one_day_terms", "spike_flags", "labelled", "precision",
+               "real_found", "noise_flagged", "labelled_real", "recall_labelled", "lead_days_real"]
 
 
 def report(spec: dict, results: dict, diffs: dict, meta: dict) -> str:
@@ -219,14 +245,15 @@ def report(spec: dict, results: dict, diffs: dict, meta: dict) -> str:
              "|---|" + "---:|" * len(names)]
     for m in METRIC_ROWS:
         lines.append(f"| {m} | " + " | ".join(str(results[n].get(m)) for n in names) + " |")
-    lines += ["", "## Hold rate by category (judged flags)", "", "| category | " + " | ".join(names) + " |",
+    lines += ["", "## By category: hold rate (judged flags), label precision (labelled terms)", "", "| category | " + " | ".join(names) + " |",
               "|---|" + "---:|" * len(names)]
     cats = sorted({c for n in names for c in results[n].get("by_category", {})})
     for c in cats:
         cells = []
         for n in names:
             r = results[n].get("by_category", {}).get(c)
-            cells.append(f"{r['hold_rate']} (n={r['n']})" if r else "-")
+            cells.append((f"{r['hold_rate']} (n={r['n']})" + (f", prec {r['precision']} (n={r['labelled']})"
+                                                               if "precision" in r else "")) if r else "-")
         lines.append(f"| {c} | " + " | ".join(cells) + " |")
     for name, d in diffs.items():
         lines += ["", f"## {name} vs baseline", ""]
@@ -246,8 +273,10 @@ def report(spec: dict, results: dict, diffs: dict, meta: dict) -> str:
 
 
 def run(spec: dict, sig: pd.DataFrame | None = None, cache: bool = True, mlflow: bool = False,
-        out_dir: Path | None = None) -> dict:
-    sig = score.load_signals() if sig is None else sig
+        out_dir: Path | None = None, fetches: dict | None = None) -> dict:
+    """Signals default to the warehouse, with Google Trends replayed from the fetch known each day."""
+    if sig is None:
+        sig, fetches = score.load_signals(), backtest.gtrends_fetches()
     end = date.fromisoformat(str(spec["end"])) if spec.get("end") else score.default_as_of()
     start = date.fromisoformat(str(spec["start"])) if spec.get("start") else end - timedelta(days=spec.get("days", 14) - 1)
     horizon = spec.get("horizon", 7)
@@ -258,7 +287,8 @@ def run(spec: dict, sig: pd.DataFrame | None = None, cache: bool = True, mlflow:
     flags, results = {}, {}
     for v in spec["variants"]:
         cfg = deep_merge(base_cfg, v.get("detection", {}))
-        flags[v["name"]] = replay(sig, days, cfg, horizon, _transform(v.get("scores_transform")), cache, data_key)
+        flags[v["name"]] = replay(sig, days, cfg, horizon, _transform(v.get("scores_transform")), cache, data_key,
+                                  fetches)
         results[v["name"]] = metrics(flags[v["name"]], labels)
     diffs = compare(flags, labels)
     meta = {"start": str(start), "end": str(end), "horizon": horizon, "git": _git_rev(), "data_key": data_key,

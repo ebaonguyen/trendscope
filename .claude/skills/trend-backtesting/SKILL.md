@@ -28,10 +28,10 @@ Metric definitions, sample-size rules and the leakage checklist are in
 5. Per variant: "labelled real but dropped" (missed trends) and "added ... labelled noise" (false positives),
    then skim the unlabelled added/dropped terms yourself: generic words are false positives even unlabelled.
 6. Per-category / per-source rows where it got worse.
-7. Leakage: variant reads only data ≤ as_of? Result driven by Google Trends terms (rescaling leak)?
-   Labels in-sample? Say so.
+7. Leakage: variant reads only the frame it's given (data known on as_of)? Labels in-sample? Blocklist
+   edits made after seeing the terms? Say so.
 
 ## Report
 Hypothesis → range, data and code ids → primary + guardrails for each variant with n → missed real / added
 noise terms → categories that got worse → leakage notes → recommendation with confidence. State what wasn't
-measured (lead time, recall on unlabelled terms). Never recommend on flag count or hold rate alone.
+measured (lead time vs the outside world, recall on unlabelled terms). Never recommend on flag count or hold rate alone.

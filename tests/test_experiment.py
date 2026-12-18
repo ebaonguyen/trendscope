@@ -54,11 +54,12 @@ def test_transform_and_spike_share(tmp_path, monkeypatch):
 def test_metrics_and_compare():
     flags = pd.DataFrame({"as_of": [START, START, START + timedelta(days=1)], "term": ["a", "b", "a"],
                           "category": ["x", "y", "x"], "source": ["s", "s", "s"],
-                          "held": [True, False, pd.NA], "spike_share": [0.9, 0.4, 0.5]})
+                          "held": [True, False, pd.NA], "spike_share": [0.9, 0.4, 0.5],
+                          "trend_score": [20.0, 10.0, 20.0], "days_to_peak": [3, 0, 2]})
     labels = pd.DataFrame({"term": ["a", "c"], "verdict": ["real", "real"]})
     m = experiment.metrics(flags, labels)
-    assert m["turnover_overlap"] == 0.5 and m["one_day_terms"] == 0.5 and m["spike_flags"] == pytest.approx(1 / 3, 0.01)
-    assert m["recall_labelled"] == 0.5 and m["by_category"]["x"] == {"n": 1, "hold_rate": 1.0}
+    assert m["board_overlap"] == 0.5 and m["one_day_terms"] == 0.5 and m["spike_flags"] == pytest.approx(1 / 3, 0.01)
+    assert m["recall_labelled"] == 0.5 and m["by_category"]["x"] == {"n": 1, "hold_rate": 1.0, "labelled": 1, "precision": 1.0}
     d = experiment.compare({"baseline": flags, "v": flags[flags["term"] == "a"]},
                            pd.DataFrame({"term": ["b"], "verdict": ["real"]}))
     assert d["v"]["added"] == {} and d["v"]["dropped"] == {"b": False} and d["v"]["missed_real"] == ["b"]

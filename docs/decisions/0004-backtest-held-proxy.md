@@ -10,8 +10,8 @@ There is no ground truth for "emerging trend". Labels in `data/review/leaderboar
 
 ## Decision
 Primary automatic metric: `held` (rose ≥ 25%, kept ≥ half the rise over the next 7 days, on collected days).
-Ground-truth metrics: precision and recall over labelled terms, always reported with n. Lead time is not
-measured until there is an external reference date.
+Ground-truth metrics: precision and recall over labelled terms, always reported with n. Lead time is
+measured internally (days from first flag to the series' peak, since #21), not against an external date.
 
 ## Consequences
 - Fast-peaking memes look like failures under `held`; compare categories, not just the total.
