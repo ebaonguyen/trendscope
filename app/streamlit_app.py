@@ -67,13 +67,12 @@ wiki_scores, health = load("trend_scores"), load("source_health")
 visuals = load("term_visuals")
 
 st.html(glance.PAGE_CSS)
-st.title("TrendScope")
 if board.empty:
     st.info("No data yet. Run `make run` (or the daily GitHub Action) to build the marts.")
     st.stop()
 as_of = pd.to_datetime(board["as_of"].iloc[0]).date()
-st.caption(f"What's starting to trend in products, memes, food, games and media, before it peaks. "
-           f"Data through **{as_of:%b %d, %Y}**, refreshed daily.")
+_age = (pd.Timestamp.now().normalize() - pd.Timestamp(as_of)).days
+st.html(glance.header_html(as_of, stale=_age > 2))
 COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube": "YouTube Shorts",
                 "hackernews": "HN stories", "wikipedia": "Wikipedia pageview days", "wikipedia_top": "Wikipedia top-article rows",
                 "google_trends": "Google Trends points", "steam": "Steam game-days", "twitch": "Twitch game-days",
@@ -238,11 +237,14 @@ def page_trends():
         _prev_n = int(((history["as_of"] == _prev[-1]) & (history["category"] == cat)).sum())
     if _kb.empty:
         st.info(f"No {cat.replace('_', ' ')} term cleared the rising bar today.")
-        st.page_link(page_platforms, label="See what's popular on the platforms", icon=":material/arrow_forward:")
+        st.page_link(PAGES[1], label="See what's popular on the platforms", icon=":material/arrow_forward:")
     else:
         k1, k2, k3, k4 = st.columns(4, border=True)
+        _h = history if cat == ALL else history[history["category"] == cat]
         k1.metric("Rising terms", len(_kb), delta=None if _prev_n is None else len(_kb) - _prev_n,
-                  help="Terms that cleared the leaderboard bar today.")
+                  chart_data=_runs if len(_runs := _h.groupby("as_of").size().tolist()) >= 5 else None,
+                  chart_type="area",
+                  help="Terms that cleared the leaderboard bar today. The bars are the last few daily runs.")
         k2.metric("Brand-new", int(_kb["is_new"].sum()), help="Barely mentioned in the 4 weeks before.")
         k3.metric("Still accelerating", int((_kb["stage"] == "Accelerating").sum()))
         k4.metric("Confirmed by 2+ sources", int((_kb["n_sources_agree"] >= 2).sum()),
@@ -250,9 +252,8 @@ def page_trends():
 
         # ---------- At a glance: #1 per category with pictures, then what's hot right now ----------
         st.subheader("Top trends" if cat == ALL else f"Top {cat.replace('_', ' ')} trends")
-        st.caption("The #1 rising trend in each category: growth vs the previous 4 weeks, where it was spotted, "
-                   "its recent trend line, and the next risers in that category." if cat == ALL else
-                   "The biggest risers in this category, with growth vs the previous 4 weeks and their recent trend line.")
+        st.caption("The #1 riser in each category, growth vs the previous 4 weeks." if cat == ALL else
+                   "The biggest risers in this category, growth vs the previous 4 weeks.")
         _spot = glance.spotlight_html(view, visuals, ts, posts, SOURCE_LABELS, SOURCE_COLORS, per_category=cat == ALL)
         if _spot:
             st.html(_spot)
@@ -361,6 +362,13 @@ def page_platforms():
 
 
 def page_insights():
+    # Compare a few terms on one chart, each scaled to its own peak (the Google/Pinterest Trends view).
+    _choices = list(dict.fromkeys([*view["term"], *board["term"], *(wiki_scores["term"] if not wiki_scores.empty else [])]))
+    _pick = st.multiselect("Compare trends", _choices, default=_choices[:3], max_selections=4, key="compare",
+                           placeholder="Pick up to 4 terms")
+    _fig = glance.compare_chart(ts, _pick)
+    if _fig:
+        st.plotly_chart(_fig, width="stretch")
     _scored = wiki_scores[wiki_scores["category"].isin(picked)] if not wiki_scores.empty else wiki_scores
     _fig = glance.momentum_map(_scored, set(board["term"]))
     if _fig:
@@ -476,7 +484,7 @@ if pg.title in ("Trends", "Platforms", "Insights"):
                       | (set(charts_today["category"]) if not charts_today.empty else set())
                       | ({"games"} if not (games_today.empty and games.empty) else set()))
     nav_cats = [c for c in nav_cats if c != "trending"]
-    cat = st.pills("Category", [ALL, *nav_cats], label_visibility="collapsed", key="cat",
+    cat = st.pills("Category", [ALL, *nav_cats], label_visibility="collapsed", key="cat", bind="query-params",
                    format_func=lambda c: "🔥 Everything" if c == ALL
                    else f"{CAT_EMOJI.get(c, '•')} {c.replace('_', ' ').capitalize()}") or ALL
 picked = cats if cat == ALL else [cat]
@@ -484,7 +492,7 @@ picked = cats if cat == ALL else [cat]
 if pg.title == "Trends":
     # Search stays in view; the rarely used refinements fold away.
     with st.sidebar:
-        query = st.text_input("Search trends", placeholder="e.g. matcha", key="query",
+        query = st.text_input("Search trends", placeholder="e.g. matcha", key="query", bind="query-params",
                               help="Matches part of a term or topic.")
         with st.expander("More filters"):
             # Empty means "all", so the defaults stay short instead of a wall of chips.
