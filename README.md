@@ -19,7 +19,7 @@ An end-to-end data engineering + ML project built only on free tools that are st
  Bluesky ┤   Dagster ingest assets   ┌──────────────────────────────────────────────┐   ┌───────────────────────────┐
  YouTube ┤ ──► data/raw/<src>/*.parquet ─► stg_posts ─► int_post_terms (py) ─► int_term_daily ┐   │ trend_scores              │
  HN/Wiki ┤                           │  stg_wiki_pageviews ───────────────────────────┼─► fct_term_signals ─► leaderboard (+MLflow) │──► Streamlit
- GTrends ┤                           │  stg_gtrends ──────────────────────────────────┤   │ wiki_breakouts            │──► Superset
+ GTrends ┤                           │  stg_gtrends, stg_gdelt_news ──────────────────┤   │ wiki_breakouts            │──► Superset
  Steam   ┤                           │  int_game_signals (Steam players + charts, ────┤   │ games_movers, top Shorts  │
  Twitch  ┤                           │     Twitch viewers, Roblox players)            │   │ memes_now, charts_now     │
  Roblox  ┤                           │  int_meme_signals (Imgflip templates, ─────────┤   └───────────────────────────┘
@@ -64,7 +64,7 @@ Then in VS Code: **Ctrl+Shift+P → "Python: Select Interpreter" → `.venv`**, 
 ```bash
 cp .env.example .env        # Windows: copy .env.example .env
 ```
-Fill in whatever you have (steps in [Set up the API keys](#set-up-the-api-keys)). Hacker News, Wikipedia, Google Trends, Steam, Roblox, Imgflip and Mastodon need no keys. To load `.env` into your shell:
+Fill in whatever you have (steps in [Set up the API keys](#set-up-the-api-keys)). Hacker News, Wikipedia, Google Trends, GDELT, Steam, Roblox, Imgflip and Mastodon need no keys. To load `.env` into your shell:
 ```bash
 set -a; source .env; set +a                                   # macOS / Linux
 Get-Content .env | % { if ($_ -match '^(\w+)=(.+)$') { Set-Item "env:$($matches[1])" $matches[2] } }   # PowerShell
@@ -135,7 +135,7 @@ docker compose down               # stop
 
 | Stage | What happens | Code |
 |---|---|---|
-| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Steam (concurrent players for the top 100 games, top sellers, new releases), Twitch (top 50 games by live viewers), Roblox (live players on the roblox.com charts), Imgflip (top ~100 meme templates), Mastodon (trending hashtags), daily charts (Apple Music/Podcasts/App Store, AniList anime, Open Library books, Google Trending now searches, TMDB movies/TV, Trakt watchers, Last.fm music), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN, 90 days of Wikipedia and 7 days of Mastodon. | `trendscope/ingest/`, `trendscope/definitions.py` |
+| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Steam (concurrent players for the top 100 games, top sellers, new releases), Twitch (top 50 games by live viewers), Roblox (live players on the roblox.com charts), Imgflip (top ~100 meme templates), Mastodon (trending hashtags), daily charts (Apple Music/Podcasts/App Store, AniList anime, Open Library books, Google Trending now searches, TMDB movies/TV, Trakt watchers, Last.fm music), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`), GDELT (news articles per day for watchlist terms, DOC 2.0 API). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN, 90 days of Wikipedia and GDELT, and 7 days of Mastodon. | `trendscope/ingest/`, `trendscope/definitions.py` |
 | **Land** | One small Parquet file per source per day under `data/raw/`, committed to git. | `trendscope/storage.py` |
 | **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams, plus 3-4 word phrases for the memes_formats category (a dbt **Python model**, see [Memes and formats](#memes-and-formats)), computes each term's daily mentions per 1,000 posts and how fast the YouTube Shorts mentioning it gain views (`int_youtube_term_velocity`, from daily view snapshots). Steam players, Twitch viewers, Steam chart positions and Roblox players become daily signals for the games category (`int_game_signals`); Imgflip template chart positions and Mastodon hashtag usage do the same for memes_formats (`int_meme_signals`); chart positions and metrics become signals for media, apps and trending searches (`int_chart_signals`). Everything is unioned into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
 | **Score** | For each term and source: last 3 days vs the 28 before (only days the source actually collected). **velocity** (log2 growth), **z-score** against the term's own noise, **acceleration**, **novelty**, **cooling** (latest day gave back over half the rise), plus an **Isolation Forest** outlier flag. These blend into an `emergence_score`, boosted when several sources agree. | `trendscope/ml/scoring.py` |
@@ -146,7 +146,7 @@ docker compose down               # stop
 | **Track** | Each run logs parameters, metrics (series scored, anomaly rate, top score, topics) and the leaderboard to MLflow (`data/mlflow.db`). | `trendscope/ml/score.py` |
 | **Serve** | Marts exported to `data/marts/*.parquet` for Streamlit (filter by category and source, per-term charts, example posts from each source, games on the rise, fastest-growing Shorts); Superset queries the DuckDB warehouse directly. | `app/streamlit_app.py`, `docker-compose.yml` |
 
-Change categories, subreddits, Bluesky queries, Wikipedia articles, Google Trends seeds or detection windows in **`config/sources.yaml`**.
+Change categories, subreddits, Bluesky queries, Wikipedia articles, Google Trends seeds, GDELT news terms or detection windows in **`config/sources.yaml`**.
 
 ### Memes and formats
 
@@ -245,7 +245,7 @@ data/raw, data/marts         committed data (warehouse.duckdb is rebuilt, not co
 
 ## Notes and limits
 
-* **Warm-up:** a source is only scored once it has 10 days of real data (see the *Data sources* panel in the dashboard). Hacker News, Wikipedia, Bluesky and Mastodon backfill on their first run (45, 90, 28 and 7 days); YouTube, Steam, Twitch, Roblox, Imgflip and the media/app/search charts can't look back, so they build history day by day and switch on after about 10 daily runs.
+* **Warm-up:** a source is only scored once it has 10 days of real data (see the *Data sources* panel in the dashboard). Hacker News, Wikipedia, GDELT, Bluesky and Mastodon backfill on their first run (45, 90, 90, 28 and 7 days); YouTube, Steam, Twitch, Roblox, Imgflip and the media/app/search charts can't look back, so they build history day by day and switch on after about 10 daily runs.
 * **Missed days:** if a daily run is skipped, the next one fetches Hacker News, Wikipedia and Bluesky from the last saved day (up to their first-run limits), so there are no gaps. YouTube, Steam and Twitch can't look back.
 * **Source health:** after each daily run, `python -m trendscope.health` checks every source landed rows today and at least a quarter of its usual count (median of the last 14 runs). Problems show in the run summary, in the dashboard's *Data sources* tab, and fail the GitHub Action, which emails you. Sources never set up (no API key) are listed as "not collected yet", not alerts.
 * **Review log:** every term that reaches the leaderboard is logged once in `data/review/leaderboard_review.csv`. Once a week, edit it on GitHub and set `verdict` to `real`, `noise` or `too_late`. The dashboard's *Review* tab shows precision per week and lists noise terms to add to `config/blocklist.txt`.

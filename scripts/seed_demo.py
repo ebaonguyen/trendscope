@@ -94,6 +94,12 @@ for d in range(DAYS):
                  "value": 3000 + random.randint(-200, 200)})
 storage.write_raw("wiki_pageviews", pd.DataFrame(wiki), today)
 
+# GDELT news: Dubai chocolate coverage picking up over the last few days.
+news = [{"date": today - timedelta(days=DAYS - d), "source": "gdelt", "category": "food_desserts",
+         "term": "dubai chocolate", "value": 20 + (d > DAYS - 4) * 25 * (d - DAYS + 5) + random.randint(-4, 4),
+         "total": 150_000, "fetched_at": pd.Timestamp.now(tz="UTC")} for d in range(DAYS)]
+storage.write_raw("gdelt_news", pd.DataFrame(news), today)
+
 # Games: one game breaking out on Steam and Twitch, the rest steady.
 steam_rows, twitch_rows = [], []
 for d in range(DAYS):

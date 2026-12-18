@@ -32,11 +32,12 @@ SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00
                  "twitch_viewers": "#6a4ce2", "roblox_players": "#ec4647", "imgflip": "#f47230",
                  "mastodon": "#257de0", "tmdb": "#01b4e4", "trakt": "#ed1c24", "lastfm": "#b90000",
                  "apple_music": "#fa2d48", "apple_podcasts": "#9933cc", "apple_apps": "#0d96f6",
-                 "anilist": "#02a9ff", "openlibrary": "#7a5c3e", "google_trending": "#34a853"}
+                 "anilist": "#02a9ff", "openlibrary": "#7a5c3e", "google_trending": "#34a853",
+                 "gdelt": "#7a5c3e"}
 # Sources that share a hue get a line style too, so color is never the only cue.
 SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash", "roblox_players": "dot", "imgflip": "dash",
                "mastodon": "dash", "trakt": "dash", "lastfm": "dot", "apple_podcasts": "dash",
-               "anilist": "dot"}
+               "anilist": "dot", "gdelt": "dash"}
 SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia",
                  "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube Shorts",
                  "youtube_views": "YouTube views", "steam_players": "Steam players",
@@ -44,7 +45,8 @@ SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "
                  "roblox_players": "Roblox players", "imgflip": "Imgflip templates", "mastodon": "Mastodon hashtags",
                  "tmdb": "TMDB", "trakt": "Trakt", "lastfm": "Last.fm", "apple_music": "Apple Music",
                  "apple_podcasts": "Apple Podcasts", "apple_apps": "App Store", "anilist": "AniList",
-                 "openlibrary": "Open Library", "google_trending": "Google Trending now"}
+                 "openlibrary": "Open Library", "google_trending": "Google Trending now",
+                 "gdelt": "GDELT news"}
 SERIES_1 = "#257de0"
 
 
@@ -76,6 +78,7 @@ COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube":
                 "google_trends": "Google Trends points", "steam": "Steam game-days", "twitch": "Twitch game-days",
                 "youtube_view_snapshots": "YouTube view snapshots", "roblox": "Roblox game-days",
                 "imgflip": "Imgflip template-days", "mastodon": "Mastodon hashtag-days",
+                "gdelt": "GDELT news term-days",
                 **{s: f"{SOURCE_LABELS[s]} chart rows" for s in CHART_SOURCES}}
 
 broken = health.loc[health["status"].str.startswith("ALERT"), "dataset"] if not health.empty else []
@@ -401,7 +404,8 @@ with tab_map:
 with tab_wiki:
     st.caption("Every seed term from config/sources.yaml, rising or not. Only clear risers make the leaderboard.")
     for src, title, unit in [("google_trends", "Google Trends (US search interest, 0-100)", "interest"),
-                             ("wikipedia", "Wikipedia articles (daily pageviews)", "views/day")]:
+                             ("wikipedia", "Wikipedia articles (daily pageviews)", "views/day"),
+                             ("gdelt", "GDELT news coverage (articles per day)", "articles/day")]:
         part = wiki_scores[wiki_scores["source"] == src] if not wiki_scores.empty else wiki_scores
         if part.empty:
             continue
