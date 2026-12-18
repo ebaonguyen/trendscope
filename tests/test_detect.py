@@ -120,3 +120,42 @@ def test_watchlist_day_not_fetched_yet_is_not_cooling():
     up = up[up["date"] != AS_OF]  # latest day missing for this article only
     s = scoring.score_series(pd.concat([old, up]), AS_OF, 3, 28).set_index("term")
     assert not s.loc["matcha", "cooling"]
+
+
+def test_fragments_of_one_phrase_collapse_into_one_row():
+    from trendscope.ml import score
+
+    board = pd.DataFrame({"term": ["pinterest sees", "sees character", "labubu", "matcha"],
+                          "trend_score": [90.0, 88.0, 50.0, 40.0]})
+    hits = {"pinterest sees": list(range(30)), "sees character": list(range(2, 30)),
+            "labubu": list(range(25, 45)), "matcha": []}  # matcha: Wikipedia, no posts
+    out = score.merge_fragments(board, hits).set_index("term")
+    assert list(out.index) == ["pinterest sees", "labubu", "matcha"]
+    assert out.loc["pinterest sees", "variants"] == ["sees character"]
+
+
+def test_spelling_variants_across_sources_agree_as_one_term():
+    rows = pd.DataFrame({
+        "term": ["in this town", "inthistown", "labubus", "labubu"],
+        "source": ["youtube", "bluesky", "bluesky", "google_trends"], "category": "c",
+        "emergence_score": [60.0, 40.0, 50.0, 30.0], "velocity": 3.0, "zscore": 6.0,
+        "recent_docs": [20, 15, 20, None], "is_new": False, "anomaly": False})
+    board = scoring.leaderboard(rows).set_index("term")
+    assert set(board.index) == {"in this town", "labubus"}
+    assert board.loc["in this town", "sources"] == ["bluesky", "youtube"]
+    assert board.loc["in this town", "n_sources_agree"] == 2
+
+
+def test_g2_is_significant_for_a_real_jump_but_not_one_extra_post():
+    n = 31
+    days = [AS_OF - timedelta(days=n - 1 - i) for i in range(n)]
+    busy = pd.DataFrame({"date": days, "source": "youtube", "category": "c", "term": "busy",
+                         "value": 1000 * 40 / 40, "docs": 40})  # 40 posts/day in this category
+    jump = pd.DataFrame({"date": days[-3:], "source": "youtube", "category": "c", "term": "jump",
+                         "value": [1000 * 4 / 40] * 3, "docs": 4})   # 0 before, 4/day now
+    blip = pd.DataFrame({"date": days[::5], "source": "youtube", "category": "c", "term": "blip",
+                         "value": 1000 * 1 / 40, "docs": 1})         # 1 post every 5 days
+    s = scoring.score_series(pd.concat([busy, jump, blip]), AS_OF, 3, 28).set_index("term")
+    assert s.loc["jump", "g2"] > 10.8
+    assert abs(s.loc["blip", "g2"]) < 10.8
+    assert abs(scoring.signed_g2(50, 6000, 20, 56000) - 153.85) < 0.1

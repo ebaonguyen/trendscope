@@ -128,8 +128,10 @@ def score_series(
     if "docs" in df:
         docs = window[window["date"] >= recent_start].groupby("series")["docs"].sum()
         out["recent_docs"] = docs.reindex(out.index).fillna(0).astype(int)
+        out["g2"] = _log_likelihood(window, grid, recent_start).reindex(out.index)
     else:
         out["recent_docs"] = np.nan
+        out["g2"] = np.nan
     out = out.reset_index(names="series")
     out[["source", "category", "term"]] = out["series"].str.split("|", n=2, expand=True)
     out["is_new"] = pd.to_datetime(out["first_seen"]).dt.date >= (recent_start - timedelta(days=7))
@@ -143,6 +145,45 @@ def score_series(
     out["emergence_score"] = _emergence(out)
     out["as_of"] = as_of
     return out.drop(columns="series").sort_values("emergence_score", ascending=False)
+
+
+def _log_likelihood(window: pd.DataFrame, grid: pd.DataFrame, recent_start: date) -> pd.Series:
+    """Signed Dunning log-likelihood (G2) of a term's posts now vs its baseline, per series.
+
+    Compares counts, not shares: k of n posts mentioned it recently vs k0 of n0 before. Unlike a
+    z-score on daily shares it knows that 5 of 200 posts is far less certain than 50 of 2,000,
+    so small samples (YouTube's ~40 posts/category/day) and big ones meet the same standard.
+    G2 >= 10.8 is p < 0.001. Positive = more common now, negative = less.
+    grid: day x series shares, NaN on days not collected.
+    """
+    w = window[window["docs"] > 0]
+    if w.empty:
+        return pd.Series(np.nan, index=grid.columns)
+    group = w["source"] + "|" + w["category"]
+    # value = 1000 * docs / posts that day, so any row gives that day's post count
+    day_posts = (1000 * w["docs"] / w["value"]).groupby([w["date"], group]).median().unstack()
+    day_posts = day_posts.reindex(grid.index).fillna(0.0)
+    col_group = grid.columns.str.split("|", n=2).str[:2].str.join("|")  # series = source|category|term
+    codes = day_posts.columns.get_indexer(col_group)
+    posts = np.where(codes >= 0, day_posts.to_numpy()[:, np.maximum(codes, 0)], 0.0)
+    vals = grid.to_numpy()
+    seen = ~np.isnan(vals)
+    docs = np.nan_to_num(vals) * posts / 1000
+    posts = posts * seen
+    now = grid.index >= recent_start
+    return pd.Series(signed_g2(docs[now].sum(0), posts[now].sum(0), docs[~now].sum(0), posts[~now].sum(0)),
+                     index=grid.columns)
+
+
+def signed_g2(k1, n1, k0, n0) -> np.ndarray:
+    """Dunning G2 for k1 of n1 now vs k0 of n0 before (scalars or arrays), signed by direction."""
+    k1, n1, k0, n0 = (np.asarray(x, float) for x in (k1, n1, k0, n0))
+    n = np.maximum(n1 + n0, 1e-9)
+    e1, e0 = n1 * (k1 + k0) / n, n0 * (k1 + k0) / n
+    with np.errstate(divide="ignore", invalid="ignore"):
+        g2 = 2 * (np.where(k1 > 0, k1 * np.log(k1 / e1), 0.0) + np.where(k0 > 0, k0 * np.log(k0 / e0), 0.0))
+    up = k1 * np.maximum(n0, 1e-9) >= k0 * np.maximum(n1, 1e-9)
+    return np.where(up, g2, -g2)
 
 
 def _isolation_flags(df: pd.DataFrame) -> pd.Series:
@@ -170,7 +211,7 @@ def _emergence(df: pd.DataFrame) -> pd.Series:
 
 def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, per_source: int = 5,
                 min_zscore: float = 1.5, min_velocity: float = 0.32, strong_velocity: float = 0.58,
-                strong_min_zscore: float = 0.75, max_per_category: int = 12) -> pd.DataFrame:
+                strong_min_zscore: float = 0.75, max_per_category: int = 12, min_g2: float = 0.0) -> pd.DataFrame:
     """Collapse per-source scores into one row per term, rewarding cross-source agreement.
 
     Only clearly rising series qualify (z-score, growth and score thresholds), so the board is
@@ -182,12 +223,17 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
         return scores
     clear = (scores["zscore"] >= min_zscore) & (scores["velocity"] >= min_velocity)
     strong = (scores["zscore"] >= strong_min_zscore) & (scores["velocity"] >= strong_velocity)
-    s = scores[(scores["emergence_score"] >= min_score) & (clear | strong)]
+    significant = scores["g2"].isna() | (scores["g2"] >= min_g2) if "g2" in scores else True
+    s = scores[(scores["emergence_score"] >= min_score) & (clear | strong) & significant]
     if s.empty:
         return s
+    # Same term in another spelling across sources ("labubus", "#labubu", "in this town" /
+    # "inthistown") counts as one, so the sources can agree with each other.
+    s = s.assign(key=s["term"].map(term_key))
     agg = (s.sort_values("emergence_score", ascending=False)
-           .groupby("term")
-           .agg(category=("category", "first"),
+           .groupby("key")
+           .agg(term=("term", "first"),
+                category=("category", "first"),
                 best_score=("emergence_score", "max"),
                 sources=("source", lambda x: sorted(set(x))),
                 velocity=("velocity", "max"),
@@ -197,15 +243,22 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
                 anomaly=("anomaly", "max"),
                 **({"cooling": ("cooling", "first")} if "cooling" in s else {}))
            .reset_index())
-    agree = s[s["zscore"] > 2].groupby("term")["source"].nunique()
-    agg["n_sources_agree"] = agg["term"].map(agree).fillna(0).astype(int)
+    agree = s[s["zscore"] > 2].groupby("key")["source"].nunique()
+    agg["n_sources_agree"] = agg["key"].map(agree).fillna(0).astype(int)
     agg["trend_score"] = (agg["best_score"] * (1 + 0.25 * (agg["n_sources_agree"] - 1).clip(lower=0))).round(2)
     agg = _drop_subsumed(agg.sort_values("trend_score", ascending=False))
     agg = agg.groupby("category", group_keys=False).head(max_per_category)
-    keep = set(agg["term"].head(top_k))
+    keep = set(agg["key"].head(top_k))
     for _, g in s.sort_values("emergence_score", ascending=False).groupby("source"):
-        keep |= set(g["term"].head(per_source)) & set(agg["term"])
-    return agg[agg["term"].isin(keep)].reset_index(drop=True)
+        keep |= set(g["key"].head(per_source)) & set(agg["key"])
+    return agg[agg["key"].isin(keep)].drop(columns="key").reset_index(drop=True)
+
+
+def term_key(term: str) -> str:
+    """Spelling-insensitive key: no '#', no spaces, singular ("blind boxes" -> "blindbox")."""
+    from .quality import _singular
+
+    return _singular("".join(term.lstrip("#").split()))
 
 
 # Sources that measure people acting (searching, reading, playing, listening, buying) rather than

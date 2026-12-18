@@ -95,12 +95,13 @@ def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
     as_of = scores["as_of"].iloc[0]
     board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
+    posts = load_posts(as_of - timedelta(days=cfg["recent_days"] + 3))
+    hits = _posts_per_term(board, posts)
+    board = merge_fragments(board, hits)
     board["gt_confirmed"] = pd.NA
     if cfg.get("confirm_with_google_trends") and not board.empty:
         board = _confirm_with_google_trends(board, as_of, cfg)
     board = scoring.label_trends(board, _chain_share(board, as_of, cfg["recent_days"]))
-    posts = load_posts(as_of - timedelta(days=cfg["recent_days"] + 3))
-    hits = _posts_per_term(board, posts)
     board = clustering.cluster_terms(board, posts, hits)
     board["as_of"] = as_of
 
@@ -332,6 +333,35 @@ def _timeseries_for(board, as_of, days=90):
     return df
 
 
+FRAGMENT_OVERLAP = 0.8  # share of a term's posts that also mention a higher-ranked term
+FRAGMENT_MIN_POSTS = 5
+
+
+def merge_fragments(board: pd.DataFrame, hits: dict[str, list]) -> pd.DataFrame:
+    """One row per phrase: drop a term when most of its posts also mention a higher-ranked term.
+
+    "how pinterest sees me: character, aesthetic, plushie, colour" used to fill five rows
+    ("pinterest sees", "sees character", "character aesthetic", ...). The kept term lists the
+    dropped ones in `variants`. Terms without posts (Wikipedia, Google Trends) are never merged.
+    """
+    if board.empty:
+        return board.assign(variants=pd.Series(dtype=object))
+    kept, variants = [], {}
+    for term in board.sort_values("trend_score", ascending=False)["term"]:
+        mine = set(hits.get(term, []))
+        home = None
+        if len(mine) >= FRAGMENT_MIN_POSTS:
+            home = next((k for k in kept if len(mine & set(hits.get(k, []))) >= FRAGMENT_OVERLAP * len(mine)), None)
+        if home is None:
+            kept.append(term)
+            variants[term] = []
+        else:
+            variants[home].append(term)
+    out = board[board["term"].isin(kept)].copy()
+    out["variants"] = out["term"].map(variants)
+    return out.reset_index(drop=True)
+
+
 def _posts_per_term(board, posts) -> dict[str, list]:
     """Index labels of the posts mentioning each leaderboard term (tokenizes each post once)."""
     wanted, out = set(board["term"]), {t: [] for t in board["term"]}
@@ -399,4 +429,4 @@ def _log_run(mlflow, board, scores, cfg):
             "multi_source_terms": int((board["n_sources_agree"] >= 2).sum()) if len(board) else 0,
         })
         if not board.empty:
-            mlflow.log_table(board.astype({"sources": str}).drop(columns=["as_of"]), "leaderboard.json")
+            mlflow.log_table(board.astype({c: str for c in ("sources", "variants") if c in board}).drop(columns=["as_of"]), "leaderboard.json")
