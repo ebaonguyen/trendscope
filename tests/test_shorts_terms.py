@@ -95,3 +95,15 @@ def test_non_english_and_trending_are_skipped():
     rows = [_short(i, "food", AS_OF, "tanghulu", language="es") for i in range(4)]
     rows += [_short(10 + i, "trending", AS_OF, "tanghulu") for i in range(4)]
     assert shorts_terms.rising_terms(_frame(rows), AS_OF, CFG).empty
+
+
+def test_watchlist_phrase_is_shown_past_the_per_category_cap(monkeypatch):
+    monkeypatch.setattr(shorts_terms.quality, "allowlist", lambda: frozenset({"in this town"}))
+    rows = []
+    # A broad tag in 6 big channels outranks the format, which only 3 small channels use.
+    for i in range(6):
+        rows.append(_short(i, "memes_formats", AS_OF, f"roblox animation {_w(i)}", views=100000))
+    for i in range(10, 13):
+        rows.append(_short(i, "memes_formats", AS_OF, f"In this town, {_w(i)}", views=100))
+    out = shorts_terms.rising_terms(_frame(rows), as_of=AS_OF, cfg={**CFG, "max_per_category": 1})
+    assert out["term"].tolist() == ["roblox animation", "in this town"]
