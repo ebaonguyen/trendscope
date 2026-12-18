@@ -18,16 +18,28 @@ from trendscope.ml.visuals import norm_key, youtube_thumb
 CSS = """
 <style>
 .tg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:4px 0 18px;align-items:start}
-.tg-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:4px 0 14px;align-items:start}
-.tg-card{border:1px solid rgba(128,128,128,.25);border-radius:12px;overflow:hidden;background:transparent;
-  display:flex;flex-direction:column;color:inherit;text-decoration:none}
+.tg-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:4px 0 14px;align-items:start}
+.tg-card{border:1px solid rgba(99,102,241,.12);border-radius:16px;overflow:hidden;background:#fff;
+  display:flex;flex-direction:column;color:inherit;text-decoration:none;
+  box-shadow:0 1px 2px rgba(30,27,75,.04),0 4px 14px rgba(30,27,75,.06);
+  transition:transform .25s ease,box-shadow .25s ease;animation:tg-rise .5s ease both}
+.tg-card:hover{transform:translateY(-4px);box-shadow:0 10px 28px rgba(79,70,229,.16)}
+.tg-card:hover .tg-img{transform:scale(1.04)}
+.tg-grid>*:nth-child(2),.tg-strip>*:nth-child(2){animation-delay:.05s}
+.tg-grid>*:nth-child(3),.tg-strip>*:nth-child(3){animation-delay:.1s}
+.tg-grid>*:nth-child(4),.tg-strip>*:nth-child(4){animation-delay:.15s}
+.tg-grid>*:nth-child(5),.tg-strip>*:nth-child(5){animation-delay:.2s}
+.tg-grid>*:nth-child(n+6),.tg-strip>*:nth-child(n+6){animation-delay:.25s}
+.tg-strip>a{animation:tg-rise .5s ease both}
+@keyframes tg-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes tg-pulse{0%,100%{box-shadow:0 0 0 0 rgba(194,24,91,.45)}50%{box-shadow:0 0 0 6px rgba(194,24,91,0)}}
 .tg-img{position:relative;aspect-ratio:16/9;background-size:cover;background-position:center;
-  background-color:rgba(128,128,128,.08)}
+  background-color:#eef0fb;transition:transform .4s ease}
 .tg-top{display:flex;justify-content:space-between;align-items:flex-start;padding:8px 8px 0}
 .tg-img .tg-top{position:absolute;inset:0 0 auto 0}
 .tg-rank{background:rgba(0,0,0,.7);color:#fff;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px}
 .tg-growth{background:#006c10;color:#fff;font-size:13px;font-weight:700;padding:2px 8px;border-radius:10px}
-.tg-growth.new{background:#c2185b}
+.tg-growth.new{background:#c2185b;animation:tg-pulse 2.2s ease-in-out infinite}
 .tg-body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:5px}
 .tg-cat{font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.65}
 .tg-term{font-size:19px;font-weight:700;line-height:1.2}
@@ -40,6 +52,27 @@ CSS = """
 .tg-also{font-size:12px;opacity:.75}
 .tg-meta{font-size:12px;opacity:.7}
 .tg-card a{color:inherit}
+@media (prefers-reduced-motion:reduce){.tg-card,.tg-card .tg-img,.tg-growth.new{animation:none;transition:none}
+  .tg-card:hover{transform:none}}
+</style>
+"""
+
+# Page look: a soft indigo-to-sky wash behind white cards, glassy sidebar, lifted containers.
+PAGE_CSS = """
+<style>
+.stApp{background:radial-gradient(1100px 520px at 0% -10%,#e7e3ff 0%,rgba(231,227,255,0) 60%),
+  radial-gradient(900px 480px at 100% 0%,#d9f1ff 0%,rgba(217,241,255,0) 55%),#f6f7fb}
+[data-testid="stHeader"]{background:transparent}
+[data-testid="stSidebar"]{background:rgba(255,255,255,.72);backdrop-filter:blur(10px);
+  border-right:1px solid rgba(99,102,241,.12)}
+[data-testid="stVerticalBlockBorderWrapper"]:has(>div>[data-testid="stVerticalBlock"]){background:#fff;border-radius:16px;
+  box-shadow:0 4px 14px rgba(30,27,75,.06);transition:box-shadow .25s ease}
+[data-testid="stMetric"]{animation:tg-rise .5s ease both}
+[data-testid="stDataFrame"]{border-radius:12px;overflow:hidden;box-shadow:0 4px 14px rgba(30,27,75,.06)}
+h1{background:linear-gradient(90deg,#4f46e5,#0ea5e9);-webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent}
+@keyframes tg-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){[data-testid="stMetric"]{animation:none}}
 </style>
 """
 
@@ -132,15 +165,18 @@ def _headline(posts: pd.DataFrame, term: str) -> str | None:
 
 
 def spotlight_html(board: pd.DataFrame, visuals: pd.DataFrame, ts: pd.DataFrame, posts: pd.DataFrame,
-                   labels: dict, colors: dict, also: int = 3) -> str:
+                   labels: dict, colors: dict, also: int = 3, per_category: bool = True, top_n: int = 6) -> str:
     """One card per category: its #1 rising term, with picture, growth, sources, sparkline,
-    one line of context and the next few risers in that category."""
+    one line of context and the next few risers in that category.
+    per_category=False: one card for each of the top_n terms (the view of a single category)."""
     if board.empty:
         return ""
     vis = _visual_lookup(visuals)
     ranked = board.sort_values("trend_score", ascending=False)
+    groups = (sorted(ranked.groupby("category", sort=False), key=lambda kv: -kv[1]["trend_score"].max())
+              if per_category else [(r["category"], ranked.iloc[[i]]) for i, (_, r) in enumerate(ranked.head(top_n).iterrows())])
     cards = []
-    for cat, g in sorted(ranked.groupby("category", sort=False), key=lambda kv: -kv[1]["trend_score"].max()):
+    for rank, (cat, g) in enumerate(groups, 1):
         top = g.iloc[0]
         v = vis.get(norm_key(top["term"]), {})
         sources = list(top["sources"]) if top.get("sources") is not None else []
@@ -157,7 +193,7 @@ def spotlight_html(board: pd.DataFrame, visuals: pd.DataFrame, ts: pd.DataFrame,
             title = f'<a href="{_e(v["link"])}" target="_blank" rel="noopener">{title}</a>'
         cards.append(
             '<div class="tg-card">'
-            + _image(v.get("image_url"), "#1", growth_label(top["velocity"], top["is_new"]))
+            + _image(v.get("image_url"), "#1" if per_category else f"#{rank}", growth_label(top["velocity"], top["is_new"]))
             + '<div class="tg-body">'
             + f'<div class="tg-cat">{_e(cat.replace("_", " "))}'
             + f' · score {float(top["trend_score"]):.0f}</div>'
@@ -191,6 +227,16 @@ def shorts_strip(shorts: pd.DataFrame, n: int = 6) -> str:
                       "category": r.category, "rank": f"#{i}", "link": r.url,
                       "meta": f"{compact(r.views_per_day)} views/day · {r.channel}"})
     return _strip(items)
+
+
+def charts_strip(charts: pd.DataFrame, labels: dict, n: int = 12) -> str:
+    """Today's chart toppers (movies, songs, apps...) with the art the chart itself provides."""
+    if charts is None or charts.empty:
+        return ""
+    top = charts.sort_values("rank").groupby(["source", "chart"]).head(2).sort_values("rank").head(n)
+    return _strip([{"title": str(r.title)[:60], "image": getattr(r, "image_url", None), "rank": f"#{int(r.rank)}",
+                    "link": r.url, "meta": f"{r.chart.replace('_', ' ')} · {labels.get(r.source, r.source)}"}
+                   for r in top.itertuples()])
 
 
 def games_strip(games_movers: pd.DataFrame, games_now: pd.DataFrame, visuals: pd.DataFrame,
