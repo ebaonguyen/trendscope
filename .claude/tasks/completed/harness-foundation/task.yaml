@@ -1,0 +1,35 @@
+# Task contract. Fill it in BEFORE substantial work; scripts/harness/task.py new creates it.
+# Success is what's written here. Changing goal, completion_criteria or prohibited needs the human's OK:
+# record that in state.json decisions (task.py log --decision).
+task_id: harness-foundation
+kind: feature            # feature | experiment | audit | source | debug | small
+created: 2026-12-18
+goal: >
+  Build the Claude Code engineering harness (docs, verification, experiments, task state, skills, agents, hooks)
+background: >
+  Eric's harness brief (project thread "Build Claude Code engineering harness"); scoring audit doc of Dec 18.
+inputs:               # files, datasets, specs this task reads
+  - whole repository at 847793e, data/warehouse.duckdb, data/review/leaderboard_review.csv
+expected_outputs:     # concrete artifacts: files, report path, experiment run dir, PR
+  - CLAUDE.md, docs/, .claude/{settings.json,hooks,skills,agents,templates}, scripts/harness/
+  - trendscope/{datacheck,evidence}.py, trendscope/ml/experiment.py, tests, experiments/
+  - draft PR on claude/project-thread-j3cxq1
+allowed_changes:      # paths/globs this task may edit
+  - new files above; Makefile targets; .gitignore
+prohibited_changes:   # defaults below; add more, remove only with approval
+  - trendscope/ml/scoring.py, score.py, quality.py and config/sources.yaml detection (production scoring)
+  - data/raw/** (append-only landing zone, written only by collectors)
+  - secrets (.env, workflow secrets)
+verification:         # commands that must pass; scripts/harness/verify.py picks tiers from the diff
+  - python scripts/harness/verify.py --task harness-foundation
+completion_criteria:  # checkable statements; each must be shown true in notes.md with evidence
+  - experiment baseline reproduces ml.backtest output exactly
+  - all verify tiers pass; production scoring and data/raw unchanged (regress shows identical flags)
+  - each foundational skill tested with and without it on a real task; refinements recorded
+approval_required:    # stop and ask a human before these
+  - production scoring or detection config changes
+  - new data sources, new dependencies, paid services, AI calls in the daily pipeline
+  - git commit / push / merge, deleting data
+budget:
+  max_attempts_per_failure: 2   # same failure twice -> stop, log it, escalate
+  max_backtest_runs: 6          # each uncached run is ~3 min

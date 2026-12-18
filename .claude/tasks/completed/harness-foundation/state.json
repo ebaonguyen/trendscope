@@ -1,0 +1,151 @@
+{
+ "task_id": "harness-foundation",
+ "kind": "feature",
+ "goal": "Build the Claude Code engineering harness (docs, verification, experiments, task state, skills, agents, hooks)",
+ "created": "2026-12-18T17:54:02+00:00",
+ "base_commit": "847793e",
+ "phase": "done",
+ "status": "completed",
+ "assigned_agent": "primary",
+ "retries": 0,
+ "next_action": null,
+ "decisions": [
+  {
+   "at": "2026-12-18T17:54:02+00:00",
+   "text": "skills: 5 (no trendscope-architecture, no source-researcher skill); agents: 5"
+  }
+ ],
+ "failures": [],
+ "outstanding_issues": [],
+ "experiments": [
+  {
+   "at": "2026-12-18T17:54:02+00:00",
+   "text": "experiments/runs/example_g2_gate"
+  }
+ ],
+ "agents_used": [
+  "general-purpose"
+ ],
+ "artifacts": [],
+ "files_modified": [
+  ".claude/agents/algorithm-researcher.md",
+  ".claude/agents/data-analyst.md",
+  ".claude/agents/qa-engineer.md",
+  ".claude/agents/source-researcher.md",
+  ".claude/agents/trend-researcher.md",
+  ".claude/hooks/lint_edited.py",
+  ".claude/hooks/session_start.py",
+  ".claude/hooks/verify_gate.py",
+  ".claude/settings.json",
+  ".claude/skills/data-quality-auditor/SKILL.md",
+  ".claude/skills/trend-backtesting/SKILL.md",
+  ".claude/skills/trend-detection-research/SKILL.md",
+  ".claude/skills/trend-investigator/SKILL.md",
+  ".claude/skills/trendscope-data-engineering/SKILL.md",
+  ".claude/tasks/active/.gitkeep",
+  ".claude/tasks/active/harness-foundation/notes.md",
+  ".claude/tasks/active/harness-foundation/state.json",
+  ".claude/tasks/active/harness-foundation/task.yaml",
+  ".claude/tasks/completed/.gitkeep",
+  ".claude/templates/decision.md",
+  ".claude/templates/notes.md",
+  ".claude/templates/task.yaml",
+  ".gitignore",
+  "CLAUDE.md",
+  "Makefile",
+  "docs/data-contracts.md",
+  "docs/decisions/0001-git-parquet-storage.md",
+  "docs/decisions/0002-best-effort-collectors.md",
+  "docs/decisions/0003-scoring-baseline-and-gates.md",
+  "docs/decisions/0004-backtest-held-proxy.md",
+  "docs/decisions/0005-claude-code-harness.md",
+  "docs/decisions/README.md",
+  "docs/evaluation-guide.md",
+  "docs/failures.md",
+  "docs/harness.md",
+  "docs/scoring-methodology.md",
+  "experiments/runs/example_g2_gate/flags_baseline.csv",
+  "experiments/runs/example_g2_gate/flags_g2_p01.csv",
+  "experiments/runs/example_g2_gate/metrics.json",
+  "experiments/runs/example_g2_gate/report.md",
+  "experiments/specs/example_g2_gate.yaml",
+  "experiments/variants/__init__.py",
+  "scripts/harness/task.py",
+  "scripts/harness/verify.py",
+  "tests/test_datacheck.py",
+  "tests/test_evidence.py",
+  "tests/test_experiment.py",
+  "tests/test_harness.py",
+  "trendscope/datacheck.py",
+  "trendscope/evidence.py",
+  "trendscope/ml/experiment.py"
+ ],
+ "verification": [
+  {
+   "finished_at": "2026-12-18T17:55:44+00:00",
+   "tiers": [
+    "quick",
+    "data",
+    "pipeline",
+    "e2e"
+   ],
+   "result": "pass",
+   "tests_passed": 102,
+   "tests_failed": 0,
+   "steps": [
+    [
+     "lint",
+     "pass"
+    ],
+    [
+     "tests",
+     "pass"
+    ],
+    [
+     "datacheck",
+     "pass"
+    ],
+    [
+     "dbt build",
+     "pass"
+    ],
+    [
+     "dagster defs load",
+     "pass"
+    ],
+    [
+     "e2e seed",
+     "pass"
+    ],
+    [
+     "e2e dbt parse",
+     "pass"
+    ],
+    [
+     "e2e transform_and_score",
+     "pass"
+    ],
+    [
+     "dbt re-parse (real data)",
+     "pass"
+    ]
+   ]
+  },
+  {
+   "finished_at": "2026-12-18T17:55:54+00:00",
+   "tiers": [
+    "regress"
+   ],
+   "result": "pass",
+   "tests_passed": 0,
+   "tests_failed": 0,
+   "steps": [
+    [
+     "regress vs 847793e7313f445c4bc1e76aae5a208f7ad9f9c8",
+     "pass"
+    ]
+   ]
+  }
+ ],
+ "updated": "2026-12-18T17:56:09+00:00"
+}

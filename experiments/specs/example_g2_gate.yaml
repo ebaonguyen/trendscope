@@ -1,0 +1,16 @@
+# Example spec. Copy it, change id/hypothesis/variants, run:
+#   python -m trendscope.ml.experiment experiments/specs/<file>.yaml
+id: example_g2_gate
+hypothesis: >
+  Lowering the G2 gate for post sources from p < 0.001 (10.83) to p < 0.01 (6.63) admits more
+  real post-source trends without lowering the share of flags that hold their rise.
+# Decide these before running (see docs/evaluation-guide.md):
+primary_metric: hold_rate        # must not drop by more than 3 points
+guardrails: [spike_flags, one_day_terms, precision]
+start: 2026-11-24
+end: 2026-12-16
+horizon: 7
+variants:
+  - name: baseline               # production config as it is; always first, never overridden
+  - name: g2_p01
+    detection: {leaderboard: {min_g2: 6.63}}
