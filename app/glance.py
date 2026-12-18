@@ -69,12 +69,25 @@ PAGE_CSS = """
   box-shadow:0 4px 14px rgba(30,27,75,.06);transition:box-shadow .25s ease}
 [data-testid="stMetric"]{animation:tg-rise .5s ease both}
 [data-testid="stDataFrame"]{border-radius:12px;overflow:hidden;box-shadow:0 4px 14px rgba(30,27,75,.06)}
-h1{background:linear-gradient(90deg,#4f46e5,#0ea5e9);-webkit-background-clip:text;background-clip:text;
-  -webkit-text-fill-color:transparent}
+.block-container{padding-top:3.6rem}
+.tg-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:2px}
+.tg-logo{font-size:30px;font-weight:800;letter-spacing:-.5px;background:linear-gradient(90deg,#4f46e5,#0ea5e9);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.tg-tag{color:#5b5f7a;font-size:14px}
+.tg-fresh{font-size:12px;font-weight:600;padding:2px 10px;border-radius:10px;background:#e6f4ea;color:#0b6b2e}
+.tg-fresh.stale{background:#fff4e0;color:#8a5300}
 @keyframes tg-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){[data-testid="stMetric"]{animation:none}}
 </style>
 """
+
+
+def header_html(as_of, stale: bool = False) -> str:
+    """Compact title row: name, one-line purpose and how fresh the data is (amber when a run was missed)."""
+    fresh = f"⚠ Stale: data through {as_of:%b %d}" if stale else f"● Updated {as_of:%b %d}"
+    return ('<div class="tg-head"><span class="tg-logo">TrendScope</span>'
+            '<span class="tg-tag">What\'s starting to trend, before it peaks</span>'
+            f'<span class="tg-fresh{" stale" if stale else ""}">{_e(fresh)}</span></div>')
 
 
 def _e(x) -> str:
@@ -331,27 +344,31 @@ def momentum_map(scores: pd.DataFrame, on_board: set, min_z: float = 1.5, rising
     return fig
 
 
-def takeoff_heatmap(ts: pd.DataFrame, terms: list[str], days: int = 45):
-    """Each row is a term's daily activity as a share of its own peak, so you can see the day it
-    took off regardless of source units."""
-    import plotly.graph_objects as go
-
+def _peak_share(ts: pd.DataFrame, terms: list[str], days: int):
+    """Daily activity per term (rows) and the same as a share of each term's own peak, so terms
+    from sources with different units line up."""
     if ts.empty or not terms:
-        return None
-    rows = {}
-    for t in terms:
-        s = ts[ts["term"] == t]
-        if s.empty:
-            continue
-        rows[t] = s.groupby(pd.to_datetime(s["date"]))["value"].sum()
+        return None, None
+    rows = {t: s.groupby(pd.to_datetime(s["date"]))["value"].sum()
+            for t in terms if not (s := ts[ts["term"] == t]).empty}
     if not rows:
-        return None
+        return None, None
     m = pd.DataFrame(rows).T
     m = m.reindex(columns=pd.date_range(m.columns.max() - pd.Timedelta(days=days - 1), m.columns.max()))
     # Missing days: zero for post sources (nobody posted), blank otherwise.
     text_terms = set(ts.loc[ts["docs"].notna(), "term"]) if "docs" in ts else set()
     m.loc[m.index.isin(text_terms)] = m.loc[m.index.isin(text_terms)].fillna(0)
-    share = m.div(m.max(axis=1).replace(0, 1), axis=0)
+    return m, m.div(m.max(axis=1).replace(0, 1), axis=0)
+
+
+def takeoff_heatmap(ts: pd.DataFrame, terms: list[str], days: int = 45):
+    """Each row is a term's daily activity as a share of its own peak, so you can see the day it
+    took off regardless of source units."""
+    import plotly.graph_objects as go
+
+    m, share = _peak_share(ts, terms, days)
+    if m is None:
+        return None
     fig = go.Figure(go.Heatmap(
         z=share.values, x=share.columns, y=share.index, zmin=0, zmax=1, xgap=2, ygap=2,
         colorscale=[[0, "#f3f7fd"], [1, "#0d4ea6"]], customdata=m.values,
@@ -382,3 +399,25 @@ def trend_table(view: pd.DataFrame, ts: pd.DataFrame, scores: pd.DataFrame, labe
         "started": pd.to_datetime(view["term"].map(started)) if len(started) else pd.NaT,
     })
     return out.reset_index(drop=True)
+
+
+COMPARE_COLORS = ["#257de0", "#f47230", "#00b894", "#6a4ce2"]  # fixed order: first pick is always blue
+
+
+def compare_chart(ts: pd.DataFrame, terms: list[str], days: int = 60):
+    """Up to four terms on one line chart, each scaled so its own peak is 100 (Google Trends style)."""
+    import plotly.graph_objects as go
+
+    m, share = _peak_share(ts, terms[:4], days)
+    if m is None:
+        return None
+    fig = go.Figure()
+    for (term, row), color in zip(share.iterrows(), COMPARE_COLORS, strict=False):
+        fig.add_trace(go.Scatter(
+            x=row.index, y=row.values * 100, name=term, mode="lines", connectgaps=True,
+            line=dict(color=color, width=2), customdata=m.loc[term].values,
+            hovertemplate=f"<b>{_e(term)}</b> %{{x|%b %d}}<br>%{{y:.0f}} of 100 (raw %{{customdata:,.0f}})<extra></extra>"))
+    fig.update_layout(height=320, margin=dict(l=0, r=0, t=10, b=0), plot_bgcolor="white", hovermode="x unified",
+                      legend=dict(orientation="h", y=-0.15), xaxis=dict(gridcolor=GRID),
+                      yaxis=dict(title="Interest (own peak = 100)", gridcolor=GRID, range=[0, 105]))
+    return fig

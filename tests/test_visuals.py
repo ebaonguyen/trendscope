@@ -97,3 +97,16 @@ def test_trend_table_rows():
     t = glance.trend_table(view, pd.DataFrame(), pd.DataFrame(), {"bluesky": "Bluesky"})
     assert pd.isna(t.loc[0, "growth"]) and t.loc[1, "growth"] == 100   # no % for brand-new terms
     assert t.loc[0, "sources"] == ["Bluesky"] and t.loc[0, "category"] == "Food desserts"
+
+
+def test_compare_chart_scales_each_term_to_its_peak():
+    ts = pd.DataFrame({"date": ["2026-01-01", "2026-01-02"] * 2, "source": "wikipedia",
+                       "term": ["a", "a", "b", "b"], "value": [5, 10, 100, 50], "docs": None})
+    fig = glance.compare_chart(ts, ["a", "b"], days=2)
+    assert [list(t.y) for t in fig.data] == [[50, 100], [100, 50]]
+    assert glance.compare_chart(ts, []) is None
+
+
+def test_header_marks_stale_data():
+    assert "stale" in glance.header_html(pd.Timestamp("2026-01-01"), stale=True)
+    assert "Updated Jan 01" in glance.header_html(pd.Timestamp("2026-01-01"))
