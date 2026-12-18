@@ -91,7 +91,9 @@ def ensure_schemas() -> None:
 
 def _conform(dataset: str, df: pd.DataFrame) -> pd.DataFrame:
     schema = SCHEMAS[dataset]
-    df = df.reindex(columns=schema.names)
+    # missing columns (e.g. a newly added one) start as nulls: reindex would make them float NaN,
+    # which can't be cast to a timestamp
+    df = df.reindex(columns=schema.names).astype({c: object for c in schema.names if c not in df.columns})
     # safe=False: APIs return nanosecond timestamps; microseconds are plenty.
     return pa.Table.from_pandas(df, preserve_index=False).cast(schema, safe=False).to_pandas()
 
