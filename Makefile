@@ -2,7 +2,7 @@
 export DO_NOT_TRACK=1
 JOB ?= daily_refresh
 
-.PHONY: setup dev run transform ml test lint dbt-docs mlflow dashboard demo up down
+.PHONY: setup dev run transform ml test lint dbt-docs mlflow dashboard demo up down verify datacheck experiment
 
 setup:      ## create .venv and install everything
 	python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && cd dbt && dbt parse
@@ -45,3 +45,12 @@ up:         ## Docker: Dagster + Streamlit + Superset
 
 down:
 	docker compose down
+
+verify:     ## checks picked from the diff (scripts/harness/verify.py); TIER=all for everything
+	python scripts/harness/verify.py $(if $(TIER),--tier $(TIER),)
+
+datacheck:  ## read-only raw data + marts checks
+	python -m trendscope.datacheck
+
+experiment: ## SPEC=experiments/specs/<id>.yaml
+	python -m trendscope.ml.experiment $(SPEC)

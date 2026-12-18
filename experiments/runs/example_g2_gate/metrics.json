@@ -1,0 +1,201 @@
+{
+  "spec": {
+    "id": "example_g2_gate",
+    "hypothesis": "Lowering the G2 gate for post sources from p < 0.001 (10.83) to p < 0.01 (6.63) admits more real post-source trends without lowering the share of flags that hold their rise.\n",
+    "primary_metric": "hold_rate",
+    "guardrails": [
+      "spike_flags",
+      "one_day_terms",
+      "precision"
+    ],
+    "start": "2026-11-24",
+    "end": "2026-12-16",
+    "horizon": 7,
+    "variants": [
+      {
+        "name": "baseline"
+      },
+      {
+        "name": "g2_p01",
+        "detection": {
+          "leaderboard": {
+            "min_g2": 6.63
+          }
+        }
+      }
+    ]
+  },
+  "meta": {
+    "start": "2026-11-24",
+    "end": "2026-12-16",
+    "horizon": 7,
+    "git": "847793e+dirty",
+    "data_key": "733f7c96bab9a671",
+    "labels_marked": 76
+  },
+  "results": {
+    "baseline": {
+      "days_with_board": 23,
+      "flags": 201,
+      "unique_terms": 65,
+      "avg_board": 8.7,
+      "hold_rate": 0.362,
+      "labelled": 48,
+      "precision": 0.708,
+      "held_judged": 163,
+      "turnover_overlap": 0.536,
+      "one_day_terms": 0.308,
+      "spike_flags": 0.144,
+      "labelled_real": 45,
+      "recall_labelled": 0.756,
+      "hold_first_half": 0.412,
+      "hold_second_half": 0.288,
+      "by_category": {
+        "collectibles_toys": {
+          "n": 24,
+          "hold_rate": 0.417
+        },
+        "fashion_beauty": {
+          "n": 14,
+          "hold_rate": 0.786
+        },
+        "food_desserts": {
+          "n": 13,
+          "hold_rate": 0.385
+        },
+        "games": {
+          "n": 4,
+          "hold_rate": 0.0
+        },
+        "memes_internet": {
+          "n": 21,
+          "hold_rate": 0.048
+        },
+        "tech_gadgets": {
+          "n": 23,
+          "hold_rate": 0.739
+        },
+        "tech_news": {
+          "n": 64,
+          "hold_rate": 0.234
+        }
+      },
+      "by_source": {
+        "bluesky": {
+          "n": 28,
+          "hold_rate": 0.0
+        },
+        "google_trends": {
+          "n": 55,
+          "hold_rate": 0.745
+        },
+        "hackernews": {
+          "n": 64,
+          "hold_rate": 0.234
+        },
+        "wikipedia": {
+          "n": 16,
+          "hold_rate": 0.188
+        }
+      }
+    },
+    "g2_p01": {
+      "days_with_board": 23,
+      "flags": 238,
+      "unique_terms": 82,
+      "avg_board": 10.3,
+      "hold_rate": 0.323,
+      "labelled": 54,
+      "precision": 0.667,
+      "held_judged": 195,
+      "turnover_overlap": 0.492,
+      "one_day_terms": 0.341,
+      "spike_flags": 0.139,
+      "labelled_real": 45,
+      "recall_labelled": 0.8,
+      "hold_first_half": 0.376,
+      "hold_second_half": 0.244,
+      "by_category": {
+        "collectibles_toys": {
+          "n": 25,
+          "hold_rate": 0.4
+        },
+        "fashion_beauty": {
+          "n": 15,
+          "hold_rate": 0.733
+        },
+        "food_desserts": {
+          "n": 16,
+          "hold_rate": 0.312
+        },
+        "games": {
+          "n": 4,
+          "hold_rate": 0.0
+        },
+        "memes_internet": {
+          "n": 21,
+          "hold_rate": 0.048
+        },
+        "tech_gadgets": {
+          "n": 23,
+          "hold_rate": 0.739
+        },
+        "tech_news": {
+          "n": 91,
+          "hold_rate": 0.209
+        }
+      },
+      "by_source": {
+        "bluesky": {
+          "n": 33,
+          "hold_rate": 0.0
+        },
+        "google_trends": {
+          "n": 55,
+          "hold_rate": 0.745
+        },
+        "hackernews": {
+          "n": 91,
+          "hold_rate": 0.209
+        },
+        "wikipedia": {
+          "n": 16,
+          "hold_rate": 0.188
+        }
+      }
+    }
+  },
+  "diffs": {
+    "g2_p01": {
+      "added": {
+        "black friday": false,
+        "chrome": false,
+        "claude code": false,
+        "compute": false,
+        "frontier": false,
+        "gta": true,
+        "hackers": false,
+        "harness": false,
+        "huang's": false,
+        "lego": false,
+        "mcp": false,
+        "pastries": false,
+        "showcase": null,
+        "stuffing": false,
+        "tesla": false,
+        "verified": null,
+        "vibe": false
+      },
+      "dropped": {},
+      "missed_real": [],
+      "added_real": [
+        "claude code",
+        "gta"
+      ],
+      "added_noise": [
+        "showcase",
+        "verified"
+      ]
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(pytest *)",
+      "Bash(ruff check *)",
+      "Bash(python -m trendscope.datacheck *)",
+      "Bash(python -m trendscope.ml.backtest *)",
+      "Bash(python -m trendscope.ml.experiment *)",
+      "Bash(python scripts/harness/*)",
+      "Bash(make check *)",
+      "Bash(make verify *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)"
+    ],
+    "ask": [
+      "Edit(/trendscope/ml/scoring.py)",
+      "Edit(/trendscope/ml/score.py)",
+      "Edit(/trendscope/ml/quality.py)",
+      "Edit(/config/sources.yaml)",
+      "Edit(/config/blocklist.txt)",
+      "Edit(/requirements.txt)",
+      "Edit(/app/requirements.txt)",
+      "Edit(/.github/workflows/**)",
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git merge *)",
+      "Bash(git rebase *)",
+      "Bash(pip install *)",
+      "Bash(rm *)",
+      "Bash(dagster job execute *)"
+    ],
+    "deny": [
+      "Read(/.env)",
+      "Edit(/.env)",
+      "Edit(/data/raw/**)",
+      "Edit(/data/mlflow.db)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(rm -rf data*)",
+      "Bash(rm -r data*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_start.py\"", "timeout": 10}]}
+    ],
+    "PostToolUse": [
+      {"matcher": "Edit|Write|MultiEdit",
+       "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/lint_edited.py\"", "timeout": 30}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify_gate.py\"", "timeout": 10}]}
+    ]
+  }
+}
