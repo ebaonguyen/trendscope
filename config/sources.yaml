@@ -205,3 +205,8 @@ detection:
     strong_min_zscore: 0.75
     min_score: 10
     max_per_category: 12
+    # Text sources (posts) must also pass a counts test: Dunning G2 >= 10.83 (p < 0.001) for
+    # "more posts mention it now than before", given how many posts we sampled. Stops small
+    # samples from passing on a couple of posts. Backtest (Nov 24 - Dec 16): flags that held
+    # their rise a week later 29% -> 36%; it dropped generic words (postgres, cli, coding, pdf).
+    min_g2: 10.83
