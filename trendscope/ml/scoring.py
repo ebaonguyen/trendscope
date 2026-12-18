@@ -9,8 +9,7 @@ longer baseline window right before it:
   novelty   = first seen inside the recent window + a few days    brand-new term
   cooling   = the latest day gave back over half the rise          already past its peak
 
-An IsolationForest over those features flags statistical outliers, and the
-final emergence_score blends them, weighted by how much support (docs) the term has.
+The final emergence_score blends them, weighted by how much support (docs) the term has.
 """
 from __future__ import annotations
 
@@ -18,7 +17,6 @@ from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import IsolationForest
 
 from ..config import BUZZ_CHART_SOURCES, CHART_SOURCES
 
@@ -28,8 +26,10 @@ COVERED_SHARE = 0.25     # a day counts as collected if the source has >= 25% of
 # Sources that fetch a fixed list of series: a missing day means "not fetched", never 0
 # (e.g. an article added to the watchlist last week has no rows before then).
 WATCHLIST_SOURCES = {"wikipedia", "google_trends", "gdelt"}
-WEIGHTS = {"z": 0.45, "velocity": 0.35, "accel": 0.10, "anomaly": 0.10}  # emergence_score blend
-IFOREST_CONTAMINATION = 0.05
+# emergence_score blend. An IsolationForest outlier flag used to add 0.10; it was refit on each
+# day's small batch, so it moved with whatever else was scored, and dropping it changed no board
+# in the Nov 24 - Dec 16 backtest.
+WEIGHTS = {"z": 0.45, "velocity": 0.35, "accel": 0.10}
 
 
 def _dense(df: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
@@ -141,7 +141,6 @@ def score_series(
     if out.empty:
         return out
 
-    out["anomaly"] = _isolation_flags(out)
     out["emergence_score"] = _emergence(out)
     out["as_of"] = as_of
     return out.drop(columns="series").sort_values("emergence_score", ascending=False)
@@ -186,18 +185,6 @@ def signed_g2(k1, n1, k0, n0) -> np.ndarray:
     return np.where(up, g2, -g2)
 
 
-def _isolation_flags(df: pd.DataFrame) -> pd.Series:
-    feats = df[["velocity", "zscore", "accel"]].assign(
-        log_recent=np.log1p(df["recent_mean"]), log_base=np.log1p(df["baseline_mean"])
-    ).replace([np.inf, -np.inf], 0).fillna(0)
-    if len(feats) < 20:
-        return pd.Series(False, index=df.index)
-    iso = IsolationForest(n_estimators=200, contamination=IFOREST_CONTAMINATION, random_state=42)
-    is_outlier = iso.fit_predict(feats) == -1
-    # Only upward outliers count as emerging; a crash is also an outlier.
-    return pd.Series(is_outlier & (df["velocity"] > 0).values, index=df.index)
-
-
 def _emergence(df: pd.DataFrame) -> pd.Series:
     z = df["zscore"].clip(0, 10) / 10
     v = df["velocity"].clip(0, 5) / 5
@@ -205,7 +192,7 @@ def _emergence(df: pd.DataFrame) -> pd.Series:
     support = np.log1p(df["recent_docs"].fillna(df["recent_mean"]))
     support = support / support.max() if support.max() > 0 else support
     w = WEIGHTS
-    base = w["z"] * z + w["velocity"] * v + w["accel"] * a + w["anomaly"] * df["anomaly"].astype(float)
+    base = w["z"] * z + w["velocity"] * v + w["accel"] * a
     return (100 * base * (0.5 + 0.5 * support) * np.where(df["is_new"], 1.15, 1.0)).round(2)
 
 
@@ -240,7 +227,6 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
                 zscore=("zscore", "max"),
                 recent_docs=("recent_docs", "max"),
                 is_new=("is_new", "max"),
-                anomaly=("anomaly", "max"),
                 **({"cooling": ("cooling", "first")} if "cooling" in s else {}))
            .reset_index())
     agree = s[s["zscore"] > 2].groupby("key")["source"].nunique()

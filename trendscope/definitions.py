@@ -188,10 +188,10 @@ def dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
 # ---------- ML ----------
 
 @dg.asset(deps=["fct_term_signals"], group_name="ml", compute_kind="scikit-learn",
-          description="Velocity, z-score, acceleration, novelty and Isolation Forest outlier flag per series.")
+          description="Velocity, z-score, acceleration, novelty and cooling per series.")
 def trend_scores(context) -> pd.DataFrame:
     scores = score.score_terms()
-    context.add_output_metadata({"series": len(scores), "anomalies": int(scores["anomaly"].sum()) if len(scores) else 0})
+    context.add_output_metadata({"series": len(scores)})
     return scores
 
 

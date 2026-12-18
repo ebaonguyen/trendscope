@@ -268,7 +268,7 @@ def page_trends():
                     .agg(term=("topic", "first"), category=("category", "first"), trend_score=("trend_score", "max"),
                          related=("term", lambda t: ", ".join(list(t)[1:6])), sources=("sources", "first"),
                          velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
-                         anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum"),
+                         recent_docs=("recent_docs", "sum"),
                          stage=("stage", "first"),
                          **{c: (c, "first") for c in ("cooling", "format", "evidence") if c in view}))
         view = view.sort_values("trend_score", ascending=False).head(50).reset_index(drop=True)
@@ -389,7 +389,6 @@ Each term's daily share of posts (or pageviews / search interest) over the last 
 compared with the **28 days** before that:
 * **velocity** = log2 growth ratio, **z-score** = how unusual the jump is against the term's own noise,
   **accel** = is it still speeding up.
-* An **Isolation Forest** flags statistical outliers across all terms.
 * Terms with more posts behind them get more weight, brand-new terms get a small boost,
   and agreement across sources multiplies the score.
 * Related terms are clustered into **topics** with TF-IDF vectors of the posts that mention them.
