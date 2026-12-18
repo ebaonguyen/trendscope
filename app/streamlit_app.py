@@ -63,7 +63,8 @@ charts_today, media_movers = load("charts_now"), load("media_movers")
 wiki_scores, health = load("trend_scores"), load("source_health")
 visuals = load("term_visuals")
 
-st.title("📈 TrendScope")
+st.html(glance.PAGE_CSS)
+st.title("TrendScope")
 if board.empty:
     st.info("No data yet. Run `make run` (or the daily GitHub Action) to build the marts.")
     st.stop()
@@ -94,13 +95,25 @@ board["stage"] = [glance.stage(v, a, n, cooling=c) for v, a, n, c in zip(
     board["velocity"], board["term"].map(_accel_by_term).fillna(0), board["is_new"],
     board["cooling"] if "cooling" in board else [False] * len(board), strict=True)]
 
-# All filters live in one place (sidebar), like most trend tools.
+# One navigation: pick a category and everything below (cards, list, platform charts) follows it.
+ALL = "all"
+CAT_EMOJI = {"collectibles_toys": "🧸", "tech_gadgets": "⌨️", "memes_internet": "😂", "memes_formats": "🎬",
+             "food_desserts": "🍰", "fashion_beauty": "💄", "activities_hobbies": "🧶", "games": "🎮",
+             "tech_news": "📰", "media_entertainment": "🎵", "apps": "📱", "search_trends": "🔎"}
+nav_cats = sorted(set(cats) | (set(shorts["category"]) if not shorts.empty else set())
+                  | (set(charts_today["category"]) if not charts_today.empty else set())
+                  | ({"games"} if not (games_today.empty and games.empty) else set()))
+nav_cats = [c for c in nav_cats if c != "trending"]
+cat = st.pills("Category", [ALL, *nav_cats], default=ALL, label_visibility="collapsed", key="cat",
+               format_func=lambda c: "🔥 Everything" if c == ALL
+               else f"{CAT_EMOJI.get(c, '•')} {c.replace('_', ' ').capitalize()}") or ALL
+picked = cats if cat == ALL else [cat]
+
+# Filters that refine the view live in the sidebar.
 with st.sidebar:
     st.header("Filters")
     query = st.text_input("Search terms", placeholder="e.g. matcha", help="Matches part of a term or topic.")
     # Empty means "all", so the defaults stay short instead of a wall of chips.
-    picked = st.multiselect("Categories", cats, placeholder="All categories",
-                            format_func=lambda c: c.replace("_", " ").title()) or cats
     picked_stages = st.pills("Stage", STAGES, selection_mode="multi",
                              help="New: barely existed before. Accelerating: rising and speeding up. "
                                   "Peaking: rising but slowing. Cooling off: gave back most of its jump today.")
@@ -126,128 +139,251 @@ if query:
 # KPI row: the three numbers a skim needs, with change since the previous run.
 _prev = sorted(d for d in history["as_of"].unique() if d != board["as_of"].iloc[0]) if not history.empty else []
 _prev_n = int((history["as_of"] == _prev[-1]).sum()) if _prev else None
-k1, k2, k3, k4 = st.columns(4, border=True)
-k1.metric("Rising terms", len(board), delta=None if _prev_n is None else len(board) - _prev_n,
-          help="Terms that cleared the leaderboard bar today.")
-k2.metric("Brand-new", int(board["is_new"].sum()), help="Barely mentioned in the 4 weeks before.")
-k3.metric("Still accelerating", int((board["stage"] == "Accelerating").sum()))
-k4.metric("Confirmed by 2+ sources", int((board["n_sources_agree"] >= 2).sum()),
-          help="Seen rising independently on more than one source: the most trustworthy signals.")
-
-# ---------- At a glance: #1 per category with pictures, then what's hot right now ----------
-st.subheader("At a glance")
-st.caption("The #1 rising trend in each category: growth vs the previous 4 weeks, where it was spotted, "
-           "its recent trend line, and the next risers in that category.")
-_spot = glance.spotlight_html(view, visuals, ts, posts, SOURCE_LABELS, SOURCE_COLORS)
-if _spot:
-    st.html(_spot)
+_kb = board[board["category"].isin(picked)]
+if cat != ALL and _prev_n is not None:
+    _prev_n = int(((history["as_of"] == _prev[-1]) & (history["category"] == cat)).sum())
+if _kb.empty:
+    st.info(f"No {cat.replace('_', ' ')} term cleared the rising bar today. Here's what's popular on the platforms.")
 else:
-    st.info("No rising trends match these filters.")
-if group_topics:
-    view = (view.sort_values("trend_score", ascending=False)
-            .groupby("topic", as_index=False)
-            .agg(term=("topic", "first"), category=("category", "first"), trend_score=("trend_score", "max"),
-                 related=("term", lambda t: ", ".join(list(t)[1:6])), sources=("sources", "first"),
-                 velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
-                 anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum"),
-                 stage=("stage", "first"),
-                 **{c: (c, "first") for c in ("cooling", "format", "evidence") if c in view}))
-view = view.sort_values("trend_score", ascending=False).head(50).reset_index(drop=True)
+    k1, k2, k3, k4 = st.columns(4, border=True)
+    k1.metric("Rising terms", len(_kb), delta=None if _prev_n is None else len(_kb) - _prev_n,
+              help="Terms that cleared the leaderboard bar today.")
+    k2.metric("Brand-new", int(_kb["is_new"].sum()), help="Barely mentioned in the 4 weeks before.")
+    k3.metric("Still accelerating", int((_kb["stage"] == "Accelerating").sum()))
+    k4.metric("Confirmed by 2+ sources", int((_kb["n_sources_agree"] >= 2).sum()),
+              help="Seen rising independently on more than one source: the most trustworthy signals.")
 
-# Rank change vs the previous run.
-if _prev:
-    prev = history[history["as_of"] == _prev[-1]].sort_values("trend_score", ascending=False)
-    prev_rank = {t: i + 1 for i, t in enumerate(prev["term"])}
-    view["vs_yesterday"] = [("new" if t not in prev_rank else f"{prev_rank[t] - (i + 1):+d}")
-                            for i, t in enumerate(view["term"])]
+    # ---------- At a glance: #1 per category with pictures, then what's hot right now ----------
+    st.subheader("Top trends" if cat == ALL else f"Top {cat.replace('_', ' ')} trends")
+    st.caption("The #1 rising trend in each category: growth vs the previous 4 weeks, where it was spotted, "
+               "its recent trend line, and the next risers in that category." if cat == ALL else
+               "The biggest risers in this category, with growth vs the previous 4 weeks and their recent trend line.")
+    _spot = glance.spotlight_html(view, visuals, ts, posts, SOURCE_LABELS, SOURCE_COLORS, per_category=cat == ALL)
+    if _spot:
+        st.html(_spot)
+    else:
+        st.info("No rising trends match these filters.")
+    if group_topics:
+        view = (view.sort_values("trend_score", ascending=False)
+                .groupby("topic", as_index=False)
+                .agg(term=("topic", "first"), category=("category", "first"), trend_score=("trend_score", "max"),
+                     related=("term", lambda t: ", ".join(list(t)[1:6])), sources=("sources", "first"),
+                     velocity=("velocity", "max"), zscore=("zscore", "max"), is_new=("is_new", "max"),
+                     anomaly=("anomaly", "max"), recent_docs=("recent_docs", "sum"),
+                     stage=("stage", "first"),
+                     **{c: (c, "first") for c in ("cooling", "format", "evidence") if c in view}))
+    view = view.sort_values("trend_score", ascending=False).head(50).reset_index(drop=True)
 
-st.subheader("All rising trends")
-if view.empty:
-    st.info("Nothing matches these filters.")
-else:
-    st.caption("Click a row to see its details below. Click a column header to sort.")
-    table = glance.trend_table(view, ts, wiki_scores, SOURCE_LABELS)
-    rows = st.dataframe(
-        table, width="stretch", hide_index=True, height=min(35 * len(table) + 38, 460),
-        on_select="rerun", selection_mode="single-row", key="trend_table",
-        column_config={
-            "term": st.column_config.TextColumn("trend"),
-            "growth": st.column_config.NumberColumn("growth", format="%+d%%",
-                                                    help="Last 3 days vs the 4 weeks before. Empty for brand-new terms."),
-            "trend": st.column_config.LineChartColumn("last 30 days"),
-            "score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.0f"),
-            "sources": st.column_config.ListColumn("seen on"),
-            "started": st.column_config.DateColumn("first seen", format="MMM D"),
-        }).selection.rows
+    # Rank change vs the previous run.
+    if _prev:
+        prev = history[history["as_of"] == _prev[-1]].sort_values("trend_score", ascending=False)
+        prev_rank = {t: i + 1 for i, t in enumerate(prev["term"])}
+        view["vs_yesterday"] = [("new" if t not in prev_rank else f"{prev_rank[t] - (i + 1):+d}")
+                                for i, t in enumerate(view["term"])]
 
-    # Detail panel for the picked row (the top trend until one is clicked).
-    term = table["term"].iloc[rows[0] if rows else 0]
-    r = view[view["term"] == term].iloc[0]
-    v = visuals.set_index("key").to_dict("index").get(" ".join(term.lower().split()), {}) if not visuals.empty else {}
-    with st.container(border=True):
-        info, chart = st.columns([2, 3], gap="large")
-        with info:
-            if isinstance(v.get("image_url"), str):
-                st.image(v["image_url"], width="stretch")
-            st.markdown(f"### {term}")
-            st.caption(f"{r['category'].replace('_', ' ').title()} · {r['stage']}"
-                       + (f" · {v['description']}" if isinstance(v.get("description"), str) else ""))
-            m1, m2, m3 = st.columns(3)
-            m1.metric("Growth", glance.growth_label(r["velocity"], r["stage"] == "New")[0])
-            m2.metric("Score", f"{r['trend_score']:.0f}")
-            m3.metric("Sources", len(r["sources"]))
-            if isinstance(r.get("related"), str) and r["related"]:
-                st.caption(f"Related: {r['related']}")
-        with chart:
-            s = ts[ts["term"] == term]
-            if s.empty:
-                st.caption("No time series for this term.")
-            else:
-                # Sources have wildly different units, so index each to its own early average = 100.
-                fig2 = go.Figure()
-                for src, g in s.groupby("source"):
-                    g = g.sort_values("date")
-                    base = g["value"].head(max(len(g) // 2, 1)).mean() or 1
-                    fig2.add_trace(go.Scatter(
-                        x=g["date"], y=g["value"] / base * 100, mode="lines", name=SOURCE_LABELS.get(src, src),
-                        line=dict(width=2, color=SOURCE_COLORS.get(src, "#666666"), dash=SOURCE_DASH.get(src, "solid")),
-                        hovertemplate="%{x|%b %d}: %{y:.0f}<extra>" + SOURCE_LABELS.get(src, src) + "</extra>"))
-                fig2.update_layout(height=280, margin=dict(l=0, r=0, t=10, b=0), hovermode="x unified",
-                                   yaxis_title="Index (early avg = 100)", plot_bgcolor="white",
-                                   legend=dict(orientation="h", y=-0.2), xaxis=dict(gridcolor="#eeeeee"),
-                                   yaxis=dict(gridcolor="#eeeeee"))
-                st.plotly_chart(fig2, width="stretch")
-        p = posts[posts["term"] == term]
-        if not p.empty:
-            st.markdown("**What people are posting**")
-            for x in p.itertuples():
-                unit = "views" if x.source == "youtube" else "pts"
-                title = str(x.title).replace("\n", " ")[:120]
-                st.markdown(f"- [{title}]({x.url}) · {SOURCE_LABELS.get(x.source, x.source)} · {x.score:,} {unit}"
-                            if x.url else f"- {title}")
+    st.subheader("All rising trends")
+    if view.empty:
+        st.caption("Nothing matches these filters.")
+    else:
+        st.caption("Click a row to see its details below. Click a column header to sort.")
+        table = glance.trend_table(view, ts, wiki_scores, SOURCE_LABELS)
+        rows = st.dataframe(
+            table, width="stretch", hide_index=True, height=min(35 * len(table) + 38, 460),
+            on_select="rerun", selection_mode="single-row", key="trend_table",
+            column_config={
+                "term": st.column_config.TextColumn("trend"),
+                "growth": st.column_config.NumberColumn("growth", format="%+d%%",
+                                                        help="Last 3 days vs the 4 weeks before. Empty for brand-new terms."),
+                "trend": st.column_config.LineChartColumn("last 30 days"),
+                "score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.0f"),
+                "sources": st.column_config.ListColumn("seen on"),
+                "started": st.column_config.DateColumn("first seen", format="MMM D"),
+            }).selection.rows
 
-# Picture strips: what is hot right now on the visual sources.
-_games_title, _games_html = glance.games_strip(games, games_today, visuals, SOURCE_LABELS)
-_strips = [("▶️ Fastest-growing YouTube Shorts", glance.shorts_strip(
-               shorts[~shorts["category"].isin(set(cats) - set(picked))] if not shorts.empty else shorts)),
-           (f"🎮 {_games_title}", _games_html if "games" in picked else "")]
-_strips = [(t, h) for t, h in _strips if h]
-if _strips:
-    for _tab, (_t, _h) in zip(st.tabs([t for t, _ in _strips]), _strips, strict=True):
+        # Detail panel for the picked row (the top trend until one is clicked).
+        term = table["term"].iloc[rows[0] if rows else 0]
+        r = view[view["term"] == term].iloc[0]
+        v = visuals.set_index("key").to_dict("index").get(" ".join(term.lower().split()), {}) if not visuals.empty else {}
+        with st.container(border=True):
+            info, chart = st.columns([2, 3], gap="large")
+            with info:
+                if isinstance(v.get("image_url"), str):
+                    st.image(v["image_url"], width="stretch")
+                st.markdown(f"### {term}")
+                st.caption(f"{r['category'].replace('_', ' ').title()} · {r['stage']}"
+                           + (f" · {v['description']}" if isinstance(v.get("description"), str) else ""))
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Growth", glance.growth_label(r["velocity"], r["stage"] == "New")[0])
+                m2.metric("Score", f"{r['trend_score']:.0f}")
+                m3.metric("Sources", len(r["sources"]))
+                if isinstance(r.get("related"), str) and r["related"]:
+                    st.caption(f"Related: {r['related']}")
+            with chart:
+                s = ts[ts["term"] == term]
+                if s.empty:
+                    st.caption("No time series for this term.")
+                else:
+                    # Sources have wildly different units, so index each to its own early average = 100.
+                    fig2 = go.Figure()
+                    for src, g in s.groupby("source"):
+                        g = g.sort_values("date")
+                        base = g["value"].head(max(len(g) // 2, 1)).mean() or 1
+                        fig2.add_trace(go.Scatter(
+                            x=g["date"], y=g["value"] / base * 100, mode="lines", name=SOURCE_LABELS.get(src, src),
+                            line=dict(width=2, color=SOURCE_COLORS.get(src, "#666666"), dash=SOURCE_DASH.get(src, "solid")),
+                            hovertemplate="%{x|%b %d}: %{y:.0f}<extra>" + SOURCE_LABELS.get(src, src) + "</extra>"))
+                    fig2.update_layout(height=280, margin=dict(l=0, r=0, t=10, b=0), hovermode="x unified",
+                                       yaxis_title="Index (early avg = 100)", plot_bgcolor="white",
+                                       legend=dict(orientation="h", y=-0.2), xaxis=dict(gridcolor="#eeeeee"),
+                                       yaxis=dict(gridcolor="#eeeeee"))
+                    st.plotly_chart(fig2, width="stretch")
+            p = posts[posts["term"] == term]
+            if not p.empty:
+                st.markdown("**What people are posting**")
+                for x in p.itertuples():
+                    unit = "views" if x.source == "youtube" else "pts"
+                    title = str(x.title).replace("\n", " ")[:120]
+                    st.markdown(f"- [{title}]({x.url}) · {SOURCE_LABELS.get(x.source, x.source)} · {x.score:,} {unit}"
+                                if x.url else f"- {title}")
+
+# ---------- Right now on each platform, for the picked category ----------
+def _in_cat(df: pd.DataFrame) -> pd.DataFrame:
+    return df if df.empty or cat == ALL or "category" not in df else df[df["category"] == cat]
+
+
+def show_shorts():
+    sh, terms = _in_cat(shorts), _in_cat(shorts_terms)
+    st.html(glance.shorts_strip(sh))
+    st.caption("Shorts from this week's searches, ranked by how fast they're gaining views.")
+    if not terms.empty:
+        with st.expander("Words rising in Shorts titles, tags and descriptions"):
+            st.caption("Each channel counts once (half if it's only in the description). *Warming up* means there "
+                       "isn't a week of older uploads to compare against yet.")
+            st.dataframe(
+                terms[["term", "category", "trend_score", "status", "channels", "shorts", "views_per_day",
+                       "found_in", "example_title", "example_url"]],
+                width="stretch", hide_index=True,
+                column_config={
+                    "trend_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.0f"),
+                    "views_per_day": st.column_config.NumberColumn("views / day", format="%d"),
+                    "found_in": st.column_config.TextColumn("found in (Shorts)"),
+                    "example_title": st.column_config.TextColumn("top Short"),
+                    "example_url": st.column_config.LinkColumn("link", display_text="watch"),
+                })
+    with st.expander("All fastest-growing Shorts"):
+        st.dataframe(
+            sh[["title", "category", "channel", "views_per_day", "views", "like_rate", "url"]],
+            width="stretch", hide_index=True,
+            column_config={
+                "url": st.column_config.LinkColumn("link", display_text="watch"),
+                "views_per_day": st.column_config.NumberColumn("views / day", format="%d"),
+                "views": st.column_config.NumberColumn(format="%d"),
+                "like_rate": st.column_config.NumberColumn("like rate", format="percent"),
+            })
+
+
+def show_memes():
+    img = memes[memes["source"] == "imgflip"] if not memes.empty else memes
+    tags = memes[memes["source"] == "mastodon"] if not memes.empty else memes
+    st.caption("Catchphrases and video formats (e.g. \"in this town\") are found as phrases in YouTube Shorts, "
+               "Bluesky and Reddit posts. Add phrases to always track in config/phrases.txt.")
+    c1, c2 = st.columns(2)
+    if not img.empty:
+        c1.markdown("**Imgflip top templates** (most captioned, last 30 days)")
+        c1.dataframe(img[["rank", "item", "change", "value", "url"]], width="stretch", hide_index=True,
+                     column_config={"item": "template",
+                                    "change": st.column_config.NumberColumn("places climbed (7d)", format="%+d",
+                                                                            help="Empty = new on the chart, or no earlier snapshot yet"),
+                                    "value": st.column_config.NumberColumn("captions (all time)", format="%d"),
+                                    "url": st.column_config.LinkColumn("image", display_text="view")})
+    if not tags.empty:
+        c2.markdown("**Mastodon trending hashtags** (accounts using it, latest full day)")
+        c2.dataframe(tags[["rank", "item", "value", "change", "url"]], width="stretch", hide_index=True,
+                     column_config={"item": "hashtag",
+                                    "value": st.column_config.NumberColumn("accounts", format="%d"),
+                                    "change": st.column_config.NumberColumn("vs prior 6 days", format="percent"),
+                                    "url": st.column_config.LinkColumn("link", display_text="open")})
+
+
+def show_games():
+    _title, _html = glance.games_strip(games, games_today, visuals, SOURCE_LABELS)
+    if _html:
+        st.markdown(f"**{_title}**")
+        st.html(_html)
+    with st.expander("Full games lists (Steam, Twitch, Roblox)"):
+        if not games.empty:
+            st.markdown("**On the rise** (last 3 days vs the 28 before)")
+            g = games.assign(source=games["source"].replace(SOURCE_LABELS), growth=(2 ** games["velocity"] - 1))
+            st.dataframe(
+                g[["term", "source", "recent_mean", "baseline_mean", "growth", "zscore", "emergence_score"]],
+                width="stretch", hide_index=True,
+                column_config={
+                    "term": "game",
+                    "recent_mean": st.column_config.NumberColumn("now (avg/day)", format="%d"),
+                    "baseline_mean": st.column_config.NumberColumn("before (avg/day)", format="%d"),
+                    "growth": st.column_config.NumberColumn("growth", format="percent"),
+                    "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
+                    "emergence_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.1f"),
+                })
+        if not games_today.empty:
+            st.markdown("**Top games right now** (Steam daily peak players, Twitch live viewers, Steam store charts)")
+            st.dataframe(games_today, width="stretch", hide_index=True, column_config={
+                "steam_peak_players": st.column_config.NumberColumn("Steam peak players", format="%d"),
+                "twitch_viewers": st.column_config.NumberColumn("Twitch viewers", format="%d"),
+                "store_charts": "Steam store charts"})
+        rbx = memes[memes["source"] == "roblox"] if not memes.empty else memes
+        if not rbx.empty:
+            st.markdown("**Roblox right now** (live players, roblox.com charts)")
+            st.dataframe(rbx[["rank", "item", "value", "change", "url"]], width="stretch", hide_index=True,
+                         column_config={"item": "game",
+                                        "value": st.column_config.NumberColumn("players", format="%d"),
+                                        "change": st.column_config.NumberColumn("vs a week ago", format="percent"),
+                                        "url": st.column_config.LinkColumn("link", display_text="open")})
+
+
+def show_charts():
+    ch, movers = _in_cat(charts_today), _in_cat(media_movers)
+    st.html(glance.charts_strip(ch, SOURCE_LABELS))
+    st.caption("Today's chart toppers. Growth scores appear once each chart has 10 days of history. "
+               "Movie and TV data from TMDB: this product uses the TMDB API but is not endorsed or certified by TMDB.")
+    if not movers.empty:
+        st.markdown("**Climbing the charts** (last 3 days vs the 28 before)")
+        st.dataframe(movers.assign(source=movers["source"].map(lambda x: SOURCE_LABELS.get(x, x)),
+                                   growth=2 ** movers["velocity"] - 1)
+                     [["term", "category", "source", "growth", "zscore", "emergence_score"]],
+                     width="stretch", hide_index=True, column_config={
+                         "growth": st.column_config.NumberColumn("growth", format="percent"),
+                         "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
+                         "emergence_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100,
+                                                                            format="%.1f")})
+    for src, g in ch.groupby("source"):
+        with st.expander(f"{SOURCE_LABELS.get(src, src)} ({', '.join(sorted(g['chart'].unique()))})"):
+            st.dataframe(g[["chart", "rank", "title", "creator", "value", "url"]], width="stretch", hide_index=True,
+                         column_config={"url": st.column_config.LinkColumn("link", display_text="open"),
+                                        "value": st.column_config.NumberColumn("metric", format="%d")})
+
+
+# Which platform panels belong to which category ("Everything" shows them all as tabs).
+_platforms = [
+    (":material/smart_display: YouTube Shorts", show_shorts, not _in_cat(shorts).empty),
+    (":material/mood: Memes", show_memes, cat in (ALL, "memes_internet", "memes_formats") and not memes.empty),
+    (":material/sports_esports: Games", show_games, cat in (ALL, "games") and not (games.empty and games_today.empty)),
+    (":material/leaderboard: Charts", show_charts, not _in_cat(charts_today).empty),
+]
+_platforms = [(t, f) for t, f, ok in _platforms if ok]
+if cat in ("media_entertainment", "apps", "search_trends"):  # charts are these categories' main feed
+    _platforms.sort(key=lambda p: p[1] is not show_charts)
+if _platforms:
+    st.subheader("Right now on each platform" if cat == ALL else "Right now on the platforms")
+    for _tab, (_t, _f) in zip(st.tabs([t for t, _ in _platforms]), _platforms, strict=True):
         with _tab:
-            _tab.html(_h)
+            _f()
 
-tab_details, tab_map, tab_yt, tab_memes, tab_games, tab_media, tab_wiki, tab_sources, tab_review = st.tabs(
-    [":material/table: Details", ":material/scatter_plot: Trend map", ":material/smart_display: YouTube Shorts",
-     ":material/mood: Memes & formats", ":material/sports_esports: Games", ":material/movie: Media & charts",
-     ":material/visibility: Watchlist", ":material/database: Data sources", ":material/rate_review: Review"])
-
-with tab_details:
-    cols = [c for c in ["term", "category", "format", "evidence", "stage", "trend_score", "vs_yesterday", "related", "sources", "velocity",
-                        "zscore", "recent_docs", "is_new", "anomaly", "gt_confirmed"] if c in view]
-    st.dataframe(view[cols], width="stretch", hide_index=True,
-                 column_config={"trend_score": st.column_config.ProgressColumn("trend score", min_value=0,
-                                                                               max_value=100, format="%.1f")})
+# ---------- Behind the numbers ----------
+st.subheader("Behind the numbers")
+tab_map, tab_wiki, tab_sources, tab_review = st.tabs(
+    [":material/scatter_plot: Trend map", ":material/visibility: Watchlist", ":material/database: Data sources",
+     ":material/rate_review: Review"])
 
 with tab_map:
     _scored = wiki_scores[wiki_scores["category"].isin(picked)] if not wiki_scores.empty else wiki_scores
@@ -261,134 +397,6 @@ with tab_map:
         st.markdown("**Take-off heatmap**: each leaderboard term's daily activity as a share of its own peak, "
                     "so you can see the day it took off.")
         st.plotly_chart(_fig, width="stretch")
-
-with tab_yt:
-    if shorts.empty:
-        st.info("No YouTube data yet. Add the YOUTUBE_API_KEY secret (see README).")
-    else:
-        if not shorts_terms.empty:
-            _terms = shorts_terms[~shorts_terms["category"].isin(set(cats) - set(picked))]
-            st.markdown("**Rising in Shorts titles, tags and descriptions**")
-            st.caption("Words and phrases more creators are using in their Shorts' titles, tags, hashtags and "
-                       "descriptions, per category. Each channel counts once (half if it's only in the description). "
-                       "*Warming up* means there isn't a week of older uploads to compare against yet, so terms rank "
-                       "on how many channels use them and how fast those Shorts gain views.")
-            st.dataframe(
-                _terms[["term", "category", "trend_score", "status", "channels", "shorts", "views_per_day",
-                        "found_in", "example_title", "example_url"]],
-                width="stretch", hide_index=True,
-                column_config={
-                    "trend_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.0f"),
-                    "views_per_day": st.column_config.NumberColumn("views / day", format="%d"),
-                    "found_in": st.column_config.TextColumn("found in (Shorts)"),
-                    "example_title": st.column_config.TextColumn("top Short"),
-                    "example_url": st.column_config.LinkColumn("link", display_text="watch"),
-                })
-            st.markdown("**Fastest-growing Shorts**")
-        st.caption("Shorts from this week's searches, ranked by how fast they're gaining views. "
-                   "This works from day one; YouTube terms join the leaderboard after 10 days of data.")
-        st.dataframe(
-            shorts[["title", "category", "channel", "views_per_day", "views", "like_rate", "url"]],
-            width="stretch", hide_index=True,
-            column_config={
-                "url": st.column_config.LinkColumn("link", display_text="watch"),
-                "views_per_day": st.column_config.NumberColumn("views / day", format="%d"),
-                "views": st.column_config.NumberColumn(format="%d"),
-                "like_rate": st.column_config.NumberColumn("like rate", format="percent"),
-            })
-
-with tab_memes:
-    st.caption("Catchphrases and video formats (e.g. \"in this town\") are found as phrases in YouTube Shorts, "
-               "Bluesky and Reddit posts and show up on the leaderboard under Memes Formats. "
-               "Add phrases to always track in config/phrases.txt.")
-    meme_board = board[board["category"] == "memes_formats"]
-    if not meme_board.empty:
-        st.markdown("**Rising memes and formats**")
-        st.dataframe(meme_board[[c for c in ["term", "trend_score", "sources", "velocity", "zscore", "recent_docs",
-                                             "is_new"] if c in meme_board]],
-                     width="stretch", hide_index=True, column_config={
-                         "trend_score": st.column_config.ProgressColumn("trend score", min_value=0, max_value=100,
-                                                                        format="%.1f")})
-    img = memes[memes["source"] == "imgflip"] if not memes.empty else memes
-    tags = memes[memes["source"] == "mastodon"] if not memes.empty else memes
-    if img.empty and tags.empty:
-        st.info("No Imgflip or Mastodon data yet. Both need no key; they appear after the next daily run.")
-    else:
-        st.caption("Today's lists, shown from day one. Their trends are scored once each source has 10 days of data.")
-        c1, c2 = st.columns(2)
-        if not img.empty:
-            c1.markdown("**Imgflip top templates** (most captioned, last 30 days)")
-            c1.dataframe(img[["rank", "item", "change", "value", "url"]], width="stretch", hide_index=True,
-                         column_config={"item": "template",
-                                        "change": st.column_config.NumberColumn("places climbed (7d)", format="%+d",
-                                                                                help="Empty = new on the chart, or no earlier snapshot yet"),
-                                        "value": st.column_config.NumberColumn("captions (all time)", format="%d"),
-                                        "url": st.column_config.LinkColumn("image", display_text="view")})
-        if not tags.empty:
-            c2.markdown("**Mastodon trending hashtags** (accounts using it, latest full day)")
-            c2.dataframe(tags[["rank", "item", "value", "change", "url"]], width="stretch", hide_index=True,
-                         column_config={"item": "hashtag",
-                                        "value": st.column_config.NumberColumn("accounts", format="%d"),
-                                        "change": st.column_config.NumberColumn("vs prior 6 days", format="percent"),
-                                        "url": st.column_config.LinkColumn("link", display_text="open")})
-
-with tab_games:
-    if not games.empty:
-        st.markdown("**On the rise** (last 3 days vs the 28 before)")
-        g = games.assign(source=games["source"].replace(SOURCE_LABELS),
-                         growth=(2 ** games["velocity"] - 1))
-        st.dataframe(
-            g[["term", "source", "recent_mean", "baseline_mean", "growth", "zscore", "emergence_score"]],
-            width="stretch", hide_index=True,
-            column_config={
-                "term": "game",
-                "recent_mean": st.column_config.NumberColumn("now (avg/day)", format="%d"),
-                "baseline_mean": st.column_config.NumberColumn("before (avg/day)", format="%d"),
-                "growth": st.column_config.NumberColumn("growth", format="percent"),
-                "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
-                "emergence_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.1f"),
-            })
-    if games_today.empty:
-        st.info("No game data yet. Steam needs no key; Twitch needs TWITCH_CLIENT_ID/SECRET (see README).")
-    else:
-        st.markdown("**Top games right now** (Steam daily peak players, Twitch live viewers, Steam store charts)")
-        if games.empty:
-            st.caption("Growth scores appear once Steam and Twitch have 10 days of data.")
-        st.dataframe(games_today, width="stretch", hide_index=True, column_config={
-            "steam_peak_players": st.column_config.NumberColumn("Steam peak players", format="%d"),
-            "twitch_viewers": st.column_config.NumberColumn("Twitch viewers", format="%d"),
-            "store_charts": "Steam store charts"})
-    rbx = memes[memes["source"] == "roblox"] if not memes.empty else memes
-    if not rbx.empty:
-        st.markdown("**Roblox right now** (live players, roblox.com charts)")
-        st.dataframe(rbx[["rank", "item", "value", "change", "url"]], width="stretch", hide_index=True,
-                     column_config={"item": "game",
-                                    "value": st.column_config.NumberColumn("players", format="%d"),
-                                    "change": st.column_config.NumberColumn("vs a week ago", format="percent"),
-                                    "url": st.column_config.LinkColumn("link", display_text="open")})
-
-with tab_media:
-    if not media_movers.empty:
-        st.markdown("**Climbing the charts** (last 3 days vs the 28 before)")
-        st.dataframe(media_movers.assign(source=media_movers["source"].map(lambda x: SOURCE_LABELS.get(x, x)),
-                                         growth=2 ** media_movers["velocity"] - 1)
-                     [["term", "category", "source", "growth", "zscore", "emergence_score"]],
-                     width="stretch", hide_index=True, column_config={
-                         "growth": st.column_config.NumberColumn("growth", format="percent"),
-                         "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
-                         "emergence_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100,
-                                                                            format="%.1f")})
-    if charts_today.empty:
-        st.info("No chart data yet. Apple, AniList, Open Library and Google Trending need no key; "
-                "TMDB, Trakt and Last.fm need free keys (see README).")
-    else:
-        st.caption("Today's charts. Growth scores appear once each chart has 10 days of history. "
-                   "Movie and TV data from TMDB: this product uses the TMDB API but is not endorsed or certified by TMDB.")
-        for src, g in charts_today.groupby("source"):
-            with st.expander(f"{SOURCE_LABELS.get(src, src)} ({', '.join(sorted(g['chart'].unique()))})"):
-                st.dataframe(g[["chart", "rank", "title", "creator", "value", "url"]], width="stretch", hide_index=True,
-                             column_config={"url": st.column_config.LinkColumn("link", display_text="open"),
-                                            "value": st.column_config.NumberColumn("metric", format="%d")})
 
 with tab_wiki:
     st.caption("Every seed term from config/sources.yaml, rising or not. Only clear risers make the leaderboard.")
