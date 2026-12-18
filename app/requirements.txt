@@ -1,5 +1,5 @@
 # Used by Streamlit Community Cloud (it reads the requirements file next to the app).
-streamlit>=1.40
+streamlit>=1.68  # pills bind=, metric chart_data, st.navigation
 plotly>=5.20
 pandas>=2.2
 pyarrow>=15
