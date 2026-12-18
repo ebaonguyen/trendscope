@@ -84,10 +84,26 @@ games:
   steam:
     most_played: 100                      # top N games by concurrent players
     featured_lists: [top_sellers, new_releases]
+    tracked:                              # current players for more than the top 100, to measure growth
+      search: [popularnew, topsellers]    # store search lists ("popular new releases", "top sellers")
+      search_count: 100
+      watch_days: 21                      # keep tracking a game this long after it leaves every list
+      max_games: 500                      # one API call each
   twitch:
     top_games: 50                         # 51 API calls per run; limit is 800/minute
   roblox:
-    sorts: [top-playing-now, top-trending]  # roblox.com/charts lists; no key needed
+    sorts: [top-playing-now, top-trending, up-and-coming]  # roblox.com/charts lists; no key needed
+    watch_days: 21                        # keep tracking an experience after it leaves the charts
+    max_watch: 600
+  # "Rising games" (trendscope/ml/games_rising.py): growth over size. Established games that already had
+  # a big player base a week ago are left out; new games (released/created within new_days) are kept.
+  rising:
+    window_days: 7
+    min_growth: 0.25                      # +25% players vs a week ago
+    new_days: 60
+    top_k: 25                             # per platform
+    min_players: {steam: 200, roblox: 500}
+    established_players: {steam: 20000, roblox: 50000}
 
 # Meme sources for the memes_formats category (no keys needed). Imgflip has no settings.
 memes:

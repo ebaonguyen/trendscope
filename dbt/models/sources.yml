@@ -24,12 +24,14 @@ sources:
         description: Steam store chart positions (top sellers, new releases).
       - name: steam_apps
         description: Cache of Steam app id -> name.
+      - name: steam_tracked
+        description: Current players for Steam's top 100 plus popular new releases, top sellers and recently seen games.
       - name: twitch_games
         description: Twitch top games with summed viewers across their top 100 streams.
       - name: charts
         description: Daily media, app and search charts (Apple, AniList, Open Library, Google Trending, TMDB, Trakt, Last.fm).
       - name: roblox_games
-        description: Roblox experiences with live player counts from the explore API charts.
+        description: Roblox experiences with live players (explore API charts plus a watchlist), visits, favorites and creation date.
       - name: imgflip_templates
         description: Imgflip's top meme templates (by captions in the last 30 days), one snapshot per run.
       - name: mastodon_tags

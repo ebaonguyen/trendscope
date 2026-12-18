@@ -16,6 +16,7 @@ from ..config import CHART_SOURCES, DATA_DIR, WAREHOUSE, categories, detection
 from ..features import extract_terms
 from ..ingest import google_trends
 from . import clustering, quality, scoring
+from . import games_rising as rising
 
 log = logging.getLogger(__name__)
 
@@ -137,6 +138,7 @@ COUNT_TABLES = {
     "wikipedia": ("stg_wiki_pageviews", "signal_date"), "wikipedia_top": ("stg_wiki_top", "signal_date"),
     "google_trends": ("stg_gtrends", "signal_date"), "gdelt": ("stg_gdelt_news", "signal_date"),
     "steam": ("stg_steam_players", "signal_date"),
+    "steam_tracked": ("stg_steam_tracked", "signal_date"),
     "twitch": ("stg_twitch_games", "signal_date"), "roblox": ("stg_roblox_games", "signal_date"),
     "imgflip": ("stg_imgflip_templates", "signal_date"), "mastodon": ("stg_mastodon_tags", "signal_date"),
     "youtube_view_snapshots": ("stg_yt_video_stats", "snapshot_date"),
@@ -186,6 +188,29 @@ def games_now(top_k: int = 25) -> pd.DataFrame:
         limit {top_k}
     """)
     storage.write_mart("games_now", df)
+    return df
+
+
+def games_rising() -> pd.DataFrame:
+    """Smaller Steam games and Roblox experiences with the fastest-growing player counts (see games_rising.py)."""
+    from ..config import load_config
+    cfg = load_config().get("games", {}).get("rising", {})
+    snap = _read("""
+        select 'steam' as platform, appid::varchar as id, signal_date as date, game as name, players,
+               date_diff('day', try_strptime(released, ['%b %d, %Y', '%d %b, %Y', '%B %d, %Y'])::date,
+                         signal_date) as age_days,
+               'https://store.steampowered.com/app/' || appid as url
+        from stg_steam_tracked
+        union all
+        select 'roblox', universe_id::varchar, signal_date, game, players,
+               date_diff('day', created::date, signal_date),
+               'https://www.roblox.com/games/start?universeId=' || universe_id
+        from stg_roblox_games
+    """)
+    # the latest name per game, so a renamed Roblox experience shows its current title
+    snap["name"] = snap.sort_values("date").groupby(["platform", "id"])["name"].transform("last")
+    df = rising.rank_rising(snap, cfg)
+    storage.write_mart("games_rising", df)
     return df
 
 
