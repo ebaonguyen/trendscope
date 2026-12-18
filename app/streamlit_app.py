@@ -57,6 +57,7 @@ def load(name: str) -> pd.DataFrame:
 board, ts, posts = load("leaderboard"), load("timeseries"), load("sample_posts")
 wiki, history = load("wiki_breakouts"), load("leaderboard_history")
 shorts, games, memes = load("youtube_top_shorts"), load("games_movers"), load("memes_now")
+shorts_terms = load("youtube_rising_terms")
 status, counts, games_today = load("source_status"), load("source_counts"), load("games_now")
 charts_today, media_movers = load("charts_now"), load("media_movers")
 wiki_scores, health = load("trend_scores"), load("source_health")
@@ -232,6 +233,25 @@ with tab_yt:
     if shorts.empty:
         st.info("No YouTube data yet. Add the YOUTUBE_API_KEY secret (see README).")
     else:
+        if not shorts_terms.empty:
+            _terms = shorts_terms[~shorts_terms["category"].isin(set(cats) - set(picked))]
+            st.markdown("**Rising in Shorts titles, tags and descriptions**")
+            st.caption("Words and phrases more creators are using in their Shorts' titles, tags, hashtags and "
+                       "descriptions, per category. Each channel counts once (half if it's only in the description). "
+                       "*Warming up* means there isn't a week of older uploads to compare against yet, so terms rank "
+                       "on how many channels use them and how fast those Shorts gain views.")
+            st.dataframe(
+                _terms[["term", "category", "trend_score", "status", "channels", "shorts", "views_per_day",
+                        "found_in", "example_title", "example_url"]],
+                width="stretch", hide_index=True,
+                column_config={
+                    "trend_score": st.column_config.ProgressColumn("score", min_value=0, max_value=100, format="%.0f"),
+                    "views_per_day": st.column_config.NumberColumn("views / day", format="%d"),
+                    "found_in": st.column_config.TextColumn("found in (Shorts)"),
+                    "example_title": st.column_config.TextColumn("top Short"),
+                    "example_url": st.column_config.LinkColumn("link", display_text="watch"),
+                })
+            st.markdown("**Fastest-growing Shorts**")
         st.caption("Shorts from this week's searches, ranked by how fast they're gaining views. "
                    "This works from day one; YouTube terms join the leaderboard after 10 days of data.")
         st.dataframe(

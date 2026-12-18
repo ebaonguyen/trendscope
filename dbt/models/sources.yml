@@ -16,6 +16,8 @@ sources:
         description: YouTube Shorts from each category's searches, plus the US trending chart.
       - name: yt_video_stats
         description: One views/likes/comments snapshot per video per run.
+      - name: yt_video_meta
+        description: Title, tags, hashtags, cleaned description and language per Short, one row per video per run.
       - name: steam_players
         description: Concurrent players for Steam's most-played games, one snapshot per run.
       - name: steam_featured

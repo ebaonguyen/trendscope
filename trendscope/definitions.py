@@ -28,7 +28,7 @@ from .ingest import (
     wikipedia,
     youtube,
 )
-from .ml import score, visuals
+from .ml import score, shorts_terms, visuals
 
 dbt_project = DbtProject(project_dir=DBT_DIR, profiles_dir=DBT_DIR)
 dbt_project.prepare_if_dev()  # `dagster dev` re-parses the dbt project on reload
@@ -88,12 +88,13 @@ def bsky_posts(context):
     outs={
         "youtube_posts": dg.AssetOut(key_prefix="raw", description="YouTube Shorts titles/tags per category search, plus US trending."),
         "yt_video_stats": dg.AssetOut(key_prefix="raw", description="Views/likes snapshot per video per run, for view growth."),
+        "yt_video_meta": dg.AssetOut(key_prefix="raw", description="Title, tags, hashtags and cleaned description per Short."),
     },
     group_name="ingest", compute_kind="python", can_subset=False,
 )
 def youtube_shorts(context):
     """YouTube Data API v3 (needs YOUTUBE_API_KEY). Uses ~1,900 of the 10,000 free daily quota units."""
-    names = ("youtube_posts", "yt_video_stats")
+    names = ("youtube_posts", "yt_video_stats", "yt_video_meta")
     yield from _land_many(context, "youtube", lambda: dict(zip(names, youtube.ingest(), strict=True)), names)
 
 
@@ -211,6 +212,18 @@ def youtube_top_shorts(context) -> pd.DataFrame:
     return df
 
 
+@dg.asset(deps=["stg_yt_video_meta", "fct_youtube_view_growth"], group_name="ml", compute_kind="python",
+          description="Terms rising in YouTube Shorts titles, tags, hashtags and descriptions (works from day one).")
+def youtube_rising_terms(context) -> pd.DataFrame:
+    df = shorts_terms.youtube_rising_terms()
+    context.add_output_metadata({
+        "terms": len(df),
+        "preview": dg.MetadataValue.md("\n".join(
+            f"{i + 1}. **{r.term}** ({r.category}) {r.channels} channels" for i, r in enumerate(df.head(10).itertuples()))),
+    })
+    return df
+
+
 @dg.asset(deps=["stg_posts", "stg_charts", *(table for table, _ in score.COUNT_TABLES.values())],
           group_name="ml", compute_kind="python",
           description="Rows collected per source (dashboard 'Data sources' panel).")
@@ -277,7 +290,7 @@ score_job = dg.define_asset_job("score_only", selection=dg.AssetSelection.groups
 defs = dg.Definitions(
     assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
             imgflip_templates, mastodon_tags, wiki_pageviews, wiki_top, gtrends,
-            dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, source_counts, games_now,
+            dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, youtube_rising_terms, source_counts, games_now,
             memes_now, media_charts, charts_now, term_visuals],
     asset_checks=[leaderboard_not_empty],
     jobs=[daily_job, ingest_job, transform_job, score_job],
