@@ -13,6 +13,8 @@ def test_charts_keep_keyless_sources_and_skip_missing_keys(monkeypatch):
     def fake_get_json(url, params=None, json=None, **_):
         if "apple.com" in url:
             return {"feed": {"results": [{"name": "Song A", "artistName": "X", "url": "u", "artworkUrl100": "i"}]}}
+        if any(h in url for h in ("bsky.app", "mastodon", "polymarket")):
+            return []
         if "anilist" in url:
             assert json["variables"]["n"] == 50
             return {"data": {"Page": {"media": [{"title": {"english": None, "romaji": "Anime R"}, "trending": 321}]}}}
@@ -77,3 +79,63 @@ def test_google_trending_categories_maps_page_data(monkeypatch):
     Resp.text = "<html>consent</html>"
     with pytest.raises(ValueError):
         charts.google_trending_categories(c)
+
+
+def test_bluesky_trending_maps_categories_and_skips_unmapped(monkeypatch):
+    trends = [
+        {"displayName": "Dune: Part Three hits theaters", "category": "entertainment", "postCount": 332,
+         "link": "/profile/did:plc:x/feed/abc"},
+        {"displayName": "Big game tonight", "category": "sports", "postCount": 9000, "link": "/f/1"},
+        {"displayName": "Epstein files release", "category": "politics", "postCount": 4471, "link": "/f/2"},
+        {"displayName": "Elder millennials meme", "category": "culture", "postCount": 0, "link": ""},
+    ]
+    monkeypatch.setattr(charts, "get_json", lambda url, **_: {"trends": trends})
+    rows = charts.bluesky_trending({"size": 50, "bluesky_categories": {"culture": None}})
+    got = [(r["category"], r["rank"], r["title"], r["value"], r["url"]) for r in rows]
+    assert got == [("media_entertainment", 1, "Dune: Part Three hits theaters", 332.0,
+                    "https://bsky.app/profile/did:plc:x/feed/abc"),
+                   ("society", 1, "Epstein files release", 4471.0, "https://bsky.app/f/2")]
+
+
+def test_mastodon_links_sum_two_days_of_accounts(monkeypatch):
+    link = {"title": " Story ", "provider_name": "PBS News", "url": "https://pbs.org/a",
+            "history": [{"day": "2", "uses": "113", "accounts": "110"}, {"day": "1", "uses": "3", "accounts": "3"},
+                        {"day": "0", "uses": "50", "accounts": "50"}]}
+    calls = []
+
+    def fake_get_json(url, params=None, **_):
+        calls.append(params["offset"])
+        return [link]  # a short page: no second request
+
+    monkeypatch.setattr(charts, "get_json", fake_get_json)
+    rows = charts.mastodon_links({"size": 50})
+    assert calls == [0]
+    assert (rows[0]["title"], rows[0]["creator"], rows[0]["value"], rows[0]["category"]) == \
+        ("Story", "PBS News", 113.0, "society")
+
+
+def test_polymarket_ranks_per_tag(monkeypatch):
+    def fake_get_json(url, params=None, **_):
+        assert params["order"] == "volume24hr" and params["closed"] == "false"
+        return [{"title": f"{params['tag_slug']} A", "slug": "a", "volume24hr": 1200.5}, {"title": "B", "slug": "b"}]
+
+    monkeypatch.setattr(charts, "get_json", fake_get_json)
+    rows = charts.polymarket({"size": 50, "polymarket_tags": {"pop-culture": None}})
+    assert [(r["chart"], r["rank"], r["title"], r["value"]) for r in rows] == \
+        [("politics", 1, "politics A", 1200.5), ("politics", 2, "B", None)]
+    assert rows[0]["url"] == "https://polymarket.com/event/a" and rows[0]["category"] == "society"
+
+
+def test_nyt_most_viewed(monkeypatch):
+    monkeypatch.setenv("NYT_API_KEY", "k")
+    result = {"title": "Headline", "section": "U.S.", "url": "https://nyt.com/x",
+              "media": [{"media-metadata": [{"url": "https://img/1.jpg"}]}]}
+
+    def fake_get_json(url, params=None, **_):
+        assert params["api-key"] == "k"
+        return {"results": [result, {"title": "Two", "media": []}]}
+
+    monkeypatch.setattr(charts, "get_json", fake_get_json)
+    rows = charts.nyt({"size": 50})
+    assert [(r["rank"], r["title"], r["creator"], r["image_url"]) for r in rows] == \
+        [(1, "Headline", "U.S.", "https://img/1.jpg"), (2, "Two", None, None)]

@@ -11,6 +11,10 @@
   tmdb              TMDB_API_KEY        trending movies + TV today                 TMDB popularity
   trakt             TRAKT_CLIENT_ID     trending movies + shows                    people watching now
   lastfm            LASTFM_API_KEY      top tracks (country) + top artists         rank
+  bluesky_trending  none                Bluesky trending topics (by topic category) posts in the topic
+  mastodon_links    none                news links shared most on Mastodon         accounts sharing it (~2 days)
+  polymarket        none                prediction markets by 24h volume, per tag  USD traded in 24h
+  nyt               NYT_API_KEY         New York Times most viewed articles (1d)   rank
 
 Rank-only charts store value = None; dbt turns rank into a score (climbing = rising).
 None of these can look back in time, so each source warms up for 10 daily runs.
@@ -33,7 +37,14 @@ log = logging.getLogger(__name__)
 MEDIA = "media_entertainment"
 
 
-KEYS = {"tmdb": "TMDB_API_KEY", "trakt": "TRAKT_CLIENT_ID", "lastfm": "LASTFM_API_KEY"}  # collector -> env var
+SOCIETY = "society"
+KEYS = {"tmdb": "TMDB_API_KEY", "trakt": "TRAKT_CLIENT_ID", "lastfm": "LASTFM_API_KEY",
+        "nyt": "NYT_API_KEY"}  # collector -> env var
+# Bluesky topic category -> our category (overridable with charts.bluesky_categories); unlisted ones are skipped.
+BLUESKY_CATEGORIES = {"politics": SOCIETY, "business": SOCIETY, "culture": SOCIETY, "entertainment": MEDIA,
+                      "video-games": "games", "science-tech": "tech_news"}
+# Polymarket tag slug -> our category (overridable with charts.polymarket_tags).
+POLYMARKET_TAGS = {"politics": SOCIETY, "pop-culture": SOCIETY}
 
 
 def _row(source, chart, rank, title, creator=None, value=None, url=None, image=None, category=MEDIA):
@@ -147,7 +158,85 @@ def lastfm(c: dict) -> list[dict]:
             + [_row("lastfm", "artists", i, a["name"], None, None, a.get("url")) for i, a in enumerate(artists, start=1)])
 
 
-COLLECTORS = [apple, anilist, openlibrary, google_trending, google_trending_categories, tmdb, trakt, lastfm]
+def bluesky_trending(c: dict) -> list[dict]:
+    """Bluesky's trending topics (the "Trending" list in the app), public AppView, no login.
+
+    Each topic is a short title ("Dune: Part Three hits theaters") with a category, a status
+    (hot, saturating, cooling, stale) and how many posts are in it. Undocumented ("unspecced") endpoint.
+    """
+    cats = {**BLUESKY_CATEGORIES, **(c.get("bluesky_categories") or {})}
+    data = get_json("https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends", params={"limit": 25}) or {}
+    rows, ranks = [], {}
+    for t in data.get("trends", []):
+        if not (cat := cats.get(t.get("category") or "")) or not t.get("displayName"):
+            continue
+        ranks[cat] = rank = ranks.get(cat, 0) + 1
+        link = t.get("link") or ""
+        rows.append(_row("bluesky_trending", t.get("category"), rank, t["displayName"], None,
+                         float(t["postCount"]) if t.get("postCount") else None,
+                         f"https://bsky.app{link}" if link.startswith("/") else link or None, category=cat))
+    return rows
+
+
+def mastodon_links(c: dict) -> list[dict]:
+    """News links shared most on Mastodon (public /api/v1/trends/links, no key, 20 per page).
+
+    value = distinct accounts that shared the link today plus yesterday (history[0] is today so far).
+    """
+    rows = []
+    for instance in c.get("mastodon_instances") or ["mastodon.social"]:
+        links = []
+        for offset in (0, 20):
+            page = get_json(f"https://{instance}/api/v1/trends/links", params={"limit": 20, "offset": offset})
+            if not isinstance(page, list):
+                break
+            links += page
+            if len(page) < 20:
+                break
+        for i, link in enumerate(links[: c["size"]], start=1):
+            hist = link.get("history") or []
+            accounts = sum(int(h.get("accounts") or 0) for h in hist[:2])
+            rows.append(_row("mastodon_links", instance, i, (link.get("title") or "").strip(),
+                             link.get("provider_name") or None, float(accounts) if accounts else None,
+                             link.get("url"), link.get("image"), SOCIETY))
+    return rows
+
+
+def polymarket(c: dict) -> list[dict]:
+    """Open Polymarket events with the most money traded in the last 24h, per tag (public Gamma API, no key).
+
+    What people are betting on is a read on which political and pop-culture stories have attention.
+    """
+    tags = {**POLYMARKET_TAGS, **(c.get("polymarket_tags") or {})}
+    rows = []
+    for tag, cat in tags.items():
+        if not cat:
+            continue
+        params = {"tag_slug": tag, "closed": "false", "order": "volume24hr", "ascending": "false",
+                  "limit": min(c["size"], 50)}
+        events = get_json("https://gamma-api.polymarket.com/events", params=params)
+        for i, e in enumerate(events if isinstance(events, list) else [], start=1):
+            vol = e.get("volume24hr")
+            rows.append(_row("polymarket", tag, i, e.get("title"), None, float(vol) if vol else None,
+                             f"https://polymarket.com/event/{e['slug']}" if e.get("slug") else None,
+                             e.get("icon") or e.get("image"), cat))
+    return rows
+
+
+def nyt(c: dict) -> list[dict]:
+    """New York Times most viewed articles over the last day (Most Popular API, free key)."""
+    data = get_json("https://api.nytimes.com/svc/mostpopular/v2/viewed/1.json",
+                    params={"api-key": os.environ["NYT_API_KEY"]}) or {}
+    rows = []
+    for i, r in enumerate(data.get("results", [])[: c["size"]], start=1):
+        meta = [m for media in r.get("media") or [] for m in media.get("media-metadata") or []]
+        rows.append(_row("nyt", r.get("section") or "viewed", i, r.get("title"), r.get("section"), None,
+                         r.get("url"), meta[0]["url"] if meta else None, SOCIETY))
+    return rows
+
+
+COLLECTORS = [apple, anilist, openlibrary, google_trending, google_trending_categories, tmdb, trakt, lastfm,
+              bluesky_trending, mastodon_links, polymarket, nyt]
 
 
 def ingest() -> pd.DataFrame:

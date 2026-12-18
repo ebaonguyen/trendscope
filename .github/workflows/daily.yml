@@ -44,6 +44,7 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          NYT_API_KEY: ${{ secrets.NYT_API_KEY }}
         run: dagster job execute -m trendscope.definitions -j daily_refresh
       - name: Check each source landed about as many rows as usual
         id: health

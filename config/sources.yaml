@@ -114,7 +114,9 @@ memes:
 # Daily "what's hot" charts (trendscope/ingest/charts.py). Movies, TV, music, podcasts, anime and books
 # go to media_entertainment, App Store apps to apps, Google "Trending now" searches to search_trends
 # (plus per-category Trending now lists mapped below).
-# Keyless: Apple charts, AniList, Open Library, Google Trending. Optional keys: TMDB, Trakt, Last.fm.
+# Society/news charts (Bluesky trending, Mastodon news links, Polymarket, NYT most viewed) go to society.
+# Keyless: Apple charts, AniList, Open Library, Google Trending, Bluesky trending, Mastodon links, Polymarket.
+# Optional keys: TMDB, Trakt, Last.fm, NYT.
 charts:
   size: 50                       # items per chart
   country: us                    # Apple charts and Google Trending region
@@ -128,6 +130,27 @@ charts:
     5: food_desserts
     6: games
     8: activities_hobbies
+
+  # Society and news (category `society`, plus Bluesky topics mapped to existing categories). No keys needed
+  # except NYT. Each is a "trending right now" list, so items rarely repeat for long: they show in the
+  # Charts tab as today's picture and only score once the same title stays on a list for days.
+  #   bluesky_trending: Bluesky's Trending topics (25, with category, status and post count)
+  #   mastodon_links:   news links shared most on Mastodon, value = accounts sharing in ~2 days
+  #   polymarket:       open prediction markets with the most money traded in 24h, per tag
+  #   nyt:              New York Times most viewed articles, last day (needs NYT_API_KEY)
+  # Bluesky category -> our category; unlisted categories (e.g. sports) are skipped. Set one to null to drop it.
+  bluesky_categories:
+    politics: society
+    business: society
+    culture: society
+    entertainment: media_entertainment
+    video-games: games
+    science-tech: tech_news
+  mastodon_instances: [mastodon.social]
+  # Polymarket tag slug -> our category. Other slugs: crypto, sports, tech, world, elections, ...
+  polymarket_tags:
+    politics: society
+    pop-culture: society
 
 # Shorts term identifier (trendscope/ml/shorts_terms.py): words and phrases rising in YouTube Shorts
 # titles, tags, hashtags and descriptions, per category. Shown in the dashboard's YouTube Shorts tab

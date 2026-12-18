@@ -64,7 +64,7 @@ Then in VS Code: **Ctrl+Shift+P → "Python: Select Interpreter" → `.venv`**, 
 ```bash
 cp .env.example .env        # Windows: copy .env.example .env
 ```
-Fill in whatever you have (steps in [Set up the API keys](#set-up-the-api-keys)). Hacker News, Wikipedia, Google Trends, GDELT, Steam, Roblox, Imgflip and Mastodon need no keys. To load `.env` into your shell:
+Fill in whatever you have (steps in [Set up the API keys](#set-up-the-api-keys)). Hacker News, Wikipedia, Google Trends, GDELT, Steam, Roblox, Imgflip, Mastodon, Bluesky trending topics and Polymarket need no keys. To load `.env` into your shell:
 ```bash
 set -a; source .env; set +a                                   # macOS / Linux
 Get-Content .env | % { if ($_ -match '^(\w+)=(.+)$') { Set-Item "env:$($matches[1])" $matches[2] } }   # PowerShell
@@ -135,7 +135,7 @@ docker compose down               # stop
 
 | Stage | What happens | Code |
 |---|---|---|
-| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Steam (concurrent players for the top 100 games, top sellers, new releases, plus current players for popular new releases, top sellers and recently seen games), Twitch (top 50 games by live viewers), Roblox (live players, visits and creation date for the roblox.com charts, including up-and-coming, plus a 21-day watchlist), Imgflip (top ~100 meme templates), Mastodon (trending hashtags), daily charts (Apple Music/Podcasts/App Store, AniList anime, Open Library books, Google Trending now searches, TMDB movies/TV, Trakt watchers, Last.fm music), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`), GDELT (news articles per day for watchlist terms, DOC 2.0 API). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN, 90 days of Wikipedia and GDELT, and 7 days of Mastodon. | `trendscope/ingest/`, `trendscope/definitions.py` |
+| **Ingest** | One Dagster asset per source: Reddit (subreddits per category), Bluesky and YouTube Shorts (search queries per category, plus YouTube's US trending chart), Steam (concurrent players for the top 100 games, top sellers, new releases, plus current players for popular new releases, top sellers and recently seen games), Twitch (top 50 games by live viewers), Roblox (live players, visits and creation date for the roblox.com charts, including up-and-coming, plus a 21-day watchlist), Imgflip (top ~100 meme templates), Mastodon (trending hashtags), daily charts (Apple Music/Podcasts/App Store, AniList anime, Open Library books, Google Trending now searches, TMDB movies/TV, Trakt watchers, Last.fm music; society/news: Bluesky trending topics, Mastodon news links, Polymarket, NYT most viewed), Hacker News (Algolia API), Wikipedia (watchlist pageviews + daily top 1000), Google Trends (`pytrends`), GDELT (news articles per day for watchlist terms, DOC 2.0 API). Each is best-effort: an outage logs a warning and lands 0 rows instead of failing the run. First run backfills ~45 days of HN, 90 days of Wikipedia and GDELT, and 7 days of Mastodon. | `trendscope/ingest/`, `trendscope/definitions.py` |
 | **Land** | One small Parquet file per source per day under `data/raw/`, committed to git. | `trendscope/storage.py` |
 | **Transform** | dbt de-duplicates posts, tokenizes them into unigrams + bigrams, plus 3-4 word phrases for the memes_formats category (a dbt **Python model**, see [Memes and formats](#memes-and-formats)), computes each term's daily mentions per 1,000 posts and how fast the YouTube Shorts mentioning it gain views (`int_youtube_term_velocity`, from daily view snapshots). Steam players, Twitch viewers, Steam chart positions and Roblox players become daily signals for the games category (`int_game_signals`); Imgflip template chart positions and Mastodon hashtag usage do the same for memes_formats (`int_meme_signals`); chart positions and metrics become signals for media, apps and trending searches (`int_chart_signals`). Everything is unioned into `fct_term_signals`. dbt tests (unique, not null, accepted values, grain, range) show up in Dagster as **asset checks**. | `dbt/models/` |
 | **Score** | For each term and source: last 3 days vs the 28 before (only days the source actually collected). **velocity** (log2 growth), **z-score** against the term's own noise, **acceleration**, **novelty**, **cooling** (latest day gave back over half the rise), plus an **Isolation Forest** outlier flag. These blend into an `emergence_score`, boosted when several sources agree. | `trendscope/ml/scoring.py` |
@@ -220,10 +220,22 @@ Apple Music/Podcasts/App Store charts, AniList trending anime, Open Library tren
 1. Sign in at https://www.last.fm, then go to https://www.last.fm/api/account/create.
 2. Application name: `trendscope`, leave callback empty. Submit and copy the **API key** into `LASTFM_API_KEY`.
 
-Each run makes about 13 chart calls in total. Chart size and country are under `charts` in `config/sources.yaml`.
+### Society and news charts (keyless + `NYT_API_KEY`)
+A `society` category tracks what people are talking about, sharing and betting on beyond products and media:
+
+* **Bluesky trending topics** (no key, no login): the app's Trending list, 25 topics with a category, a status (hot, saturating, cooling, stale) and a post count. Politics, business and culture topics go to `society`; entertainment, video games and science/tech topics go to `media_entertainment`, `games` and `tech_news` (`charts.bluesky_categories`). The endpoint is public but "unspecced", so Bluesky can change it.
+* **Mastodon news links** (no key): the links shared most on mastodon.social, with how many accounts shared each over about two days (`charts.mastodon_instances`).
+* **Polymarket** (no key): open prediction markets with the most money traded in the last 24 hours, for the `politics` and `pop-culture` tags (`charts.polymarket_tags`).
+* **NYT most viewed** (`NYT_API_KEY`, free): the New York Times' most read articles over the last day.
+  1. Create an account at https://developer.nytimes.com, then **Apps → + New App**.
+  2. Name it `trendscope`, enable **Most Popular API**, and save. Copy the **API key** into `NYT_API_KEY`.
+
+These lists turn over daily, so they mostly show *today's* picture in the Charts tab; a title only gets a growth score once it stays on a list for days. They count as buzz, not demand, in the evidence label (except NYT, which is people reading).
+
+Each run makes about 20 chart calls in total. Chart size and country are under `charts` in `config/sources.yaml`.
 
 ### Add them to GitHub
-Repo → **Settings → Secrets and variables → Actions → New repository secret**, once per name: `BSKY_HANDLE`, `BSKY_APP_PASSWORD`, `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `TMDB_API_KEY`, `TRAKT_CLIENT_ID`, `LASTFM_API_KEY`. Then **Actions → daily-trend-run → Run workflow** to pull data right away.
+Repo → **Settings → Secrets and variables → Actions → New repository secret**, once per name: `BSKY_HANDLE`, `BSKY_APP_PASSWORD`, `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `TMDB_API_KEY`, `TRAKT_CLIENT_ID`, `LASTFM_API_KEY`, `NYT_API_KEY`. Then **Actions → daily-trend-run → Run workflow** to pull data right away.
 
 ### Reddit (`REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`), optional
 Reddit now requires approval for API access under its Responsible Builder Policy and blocks anonymous requests from GitHub's servers. Apply at https://www.reddit.com/prefs/apps only if you want to; everything works without it. Without credentials the meme subreddits (r/MemeTemplatesOfficial, r/MemeEconomy, r/RobloxMemes) are only collected on local runs, where the public JSON endpoints usually work.
