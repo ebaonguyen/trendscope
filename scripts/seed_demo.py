@@ -139,7 +139,7 @@ storage.write_raw("imgflip_templates", pd.DataFrame(img_rows), today)
 storage.write_raw("mastodon_tags", pd.DataFrame(tag_rows), today)
 storage.write_raw("roblox_games", pd.DataFrame(rbx_rows), today)
 
-# Media charts: one show climbing TMDB, one steady song on Apple Music (rank only).
+# Media charts: one show climbing TMDB, one steady song on Apple Music (rank only), one Polymarket market.
 chart_rows = []
 for d in range(DAYS):
     day = today - timedelta(days=DAYS - d)
@@ -148,5 +148,8 @@ for d in range(DAYS):
                        "rank": 5, "title": "Breakout Drama", "value": 50 * (1 + 0.8 * max(0, d - (DAYS - 5)))})
     chart_rows.append({"date": day, "fetched_at": ts, "source": "apple_music", "chart": "songs",
                        "category": "media_entertainment", "rank": 3, "title": "Steady Song", "creator": "Band"})
+    # A prediction market drawing more money each day (society category).
+    chart_rows.append({"date": day, "fetched_at": ts, "source": "polymarket", "chart": "politics", "category": "society",
+                       "rank": 2, "title": "Will the bill pass?", "value": 1e5 * (1 + 0.5 * max(0, d - (DAYS - 5)))})
 storage.write_raw("charts", pd.DataFrame(chart_rows), today)
 print(f"seeded {len(posts)} synthetic posts (Reddit, Bluesky, YouTube) and {len(wiki)} pageview rows into {root / 'data'}")

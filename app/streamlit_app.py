@@ -33,11 +33,13 @@ SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00
                  "mastodon": "#257de0", "tmdb": "#01b4e4", "trakt": "#ed1c24", "lastfm": "#b90000",
                  "apple_music": "#fa2d48", "apple_podcasts": "#9933cc", "apple_apps": "#0d96f6",
                  "anilist": "#02a9ff", "openlibrary": "#7a5c3e", "google_trending": "#34a853",
-                 "gdelt": "#7a5c3e"}
+                 "gdelt": "#7a5c3e", "bluesky_trending": "#0a7aff", "mastodon_links": "#6364ff",
+                 "polymarket": "#2e5cff", "nyt": "#121212"}
 # Sources that share a hue get a line style too, so color is never the only cue.
 SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash", "roblox_players": "dot", "imgflip": "dash",
                "mastodon": "dash", "trakt": "dash", "lastfm": "dot", "apple_podcasts": "dash",
-               "anilist": "dot", "gdelt": "dash"}
+               "anilist": "dot", "gdelt": "dash", "bluesky_trending": "dot", "mastodon_links": "dot",
+               "polymarket": "dash"}
 SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia",
                  "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube Shorts",
                  "youtube_views": "YouTube views", "steam_players": "Steam players",
@@ -46,7 +48,8 @@ SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "
                  "tmdb": "TMDB", "trakt": "Trakt", "lastfm": "Last.fm", "apple_music": "Apple Music",
                  "apple_podcasts": "Apple Podcasts", "apple_apps": "App Store", "anilist": "AniList",
                  "openlibrary": "Open Library", "google_trending": "Google Trending now",
-                 "gdelt": "GDELT news"}
+                 "gdelt": "GDELT news", "bluesky_trending": "Bluesky trending", "mastodon_links": "Mastodon news links",
+                 "polymarket": "Polymarket", "nyt": "NYT most viewed"}
 SERIES_1 = "#257de0"
 
 
@@ -103,7 +106,8 @@ board["stage"] = [glance.stage(v, a, n, cooling=c) for v, a, n, c in zip(
 ALL = "all"
 CAT_EMOJI = {"collectibles_toys": "🧸", "tech_gadgets": "⌨️", "memes_internet": "😂", "memes_formats": "🎬",
              "food_desserts": "🍰", "fashion_beauty": "💄", "activities_hobbies": "🧶", "games": "🎮",
-             "tech_news": "📰", "media_entertainment": "🎵", "apps": "📱", "search_trends": "🔎"}
+             "tech_news": "📰", "media_entertainment": "🎵", "apps": "📱", "search_trends": "🔎",
+             "society": "🗞️"}
 nav_cats = sorted(set(cats) | (set(shorts["category"]) if not shorts.empty else set())
                   | (set(charts_today["category"]) if not charts_today.empty else set())
                   | ({"games"} if not (games_today.empty and games.empty) else set()))
@@ -387,7 +391,7 @@ _platforms = [
     (":material/leaderboard: Charts", show_charts, not _in_cat(charts_today).empty),
 ]
 _platforms = [(t, f) for t, f, ok in _platforms if ok]
-if cat in ("media_entertainment", "apps", "search_trends"):  # charts are these categories' main feed
+if cat in ("media_entertainment", "apps", "search_trends", "society"):  # charts are these categories' main feed
     _platforms.sort(key=lambda p: p[1] is not show_charts)
 if _platforms:
     st.subheader("Right now on each platform" if cat == ALL else "Right now on the platforms")

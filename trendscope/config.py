@@ -27,7 +27,10 @@ USER_AGENT = os.environ.get(
 
 # Sources from trendscope/ingest/charts.py (also listed in dbt/models/schema.yml's accepted_values test).
 CHART_SOURCES = ("tmdb", "trakt", "lastfm", "apple_music", "apple_podcasts", "apple_apps", "anilist", "openlibrary",
-                 "google_trending")
+                 "google_trending", "bluesky_trending", "mastodon_links", "polymarket", "nyt")
+# Chart sources that measure talk or bets rather than people searching, reading, watching or playing,
+# so they count as buzz, not demand, in the leaderboard's evidence label.
+BUZZ_CHART_SOURCES = ("bluesky_trending", "mastodon_links", "polymarket")
 
 
 @lru_cache

@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
 
-from ..config import CHART_SOURCES
+from ..config import BUZZ_CHART_SOURCES, CHART_SOURCES
 
 EPS = 1.0
 MIN_BASELINE_DAYS = 7    # days a source must have collected inside the baseline window to be scored
@@ -211,7 +211,7 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
 # Sources that measure people acting (searching, reading, playing, listening, buying) rather than
 # talking. Social mentions alone are buzz, not evidence of demand.
 DEMAND_SOURCES = {"google_trends", "wikipedia", "steam_players", "steam_charts", "twitch_viewers",
-                  "roblox_players", *CHART_SOURCES}
+                  "roblox_players", *(set(CHART_SOURCES) - set(BUZZ_CHART_SOURCES))}
 CHAIN_SHARE = 0.5  # a term whose recent mentions are mostly chain posts is a chain-post trend
 
 
