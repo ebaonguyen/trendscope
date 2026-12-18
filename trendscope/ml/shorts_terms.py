@@ -242,8 +242,13 @@ def rising_terms(shorts: pd.DataFrame, as_of: date | None = None, cfg: dict | No
     df = pd.concat([scoring._drop_subsumed(g) for _, g in df.groupby("category")], ignore_index=True)
     videos = now.groupby(["category", "term"])["video_id"].agg(set).to_dict()
     df = _drop_same_shorts(df.sort_values(["trend_score", "_fields"], ascending=False), videos)
-    df = (df.sort_values("trend_score", ascending=False)
-            .groupby("category").head(cfg["max_per_category"]).head(cfg["top_k"]))
+    # Watchlist phrases (config/phrases.txt) that passed every filter above are always shown: while a category
+    # is warming up the ranking is by size alone, so broad tags ("roblox animation") fill the top 10 and a
+    # format in a handful of channels ("in this town", 3 channels, rank 23) would otherwise never appear.
+    df = df.sort_values("trend_score", ascending=False)
+    watched = df["term"].isin(quality.allowlist())
+    capped = df.groupby("category").head(cfg["max_per_category"]).head(cfg["top_k"])
+    df = pd.concat([capped, df[watched & ~df.index.isin(capped.index)]]).sort_values("trend_score", ascending=False)
     df["as_of"] = as_of
     cols = ["category", "term", "trend_score", "status", "channels", "weighted_channels", "shorts",
             "views_per_day", "median_views_per_day", "lift", "baseline_channels", "found_in",
