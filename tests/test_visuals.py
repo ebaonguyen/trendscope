@@ -89,3 +89,11 @@ def test_stage_and_charts():
                        "term": "a", "value": [2.0, 4.0], "docs": [1.0, 2.0]})
     z = glance.takeoff_heatmap(ts, ["a"]).data[0].z
     assert z[0][-1] == 1 and z[0][-2] == 0                             # a missing post day is zero
+
+
+def test_trend_table_rows():
+    view = pd.DataFrame({"term": ["a", "b"], "category": ["food_desserts", "games"], "stage": ["New", "Peaking"],
+                         "velocity": [5.0, 1.0], "trend_score": [50.0, 20.0], "sources": [["bluesky"], ["reddit"]]})
+    t = glance.trend_table(view, pd.DataFrame(), pd.DataFrame(), {"bluesky": "Bluesky"})
+    assert pd.isna(t.loc[0, "growth"]) and t.loc[1, "growth"] == 100   # no % for brand-new terms
+    assert t.loc[0, "sources"] == ["Bluesky"] and t.loc[0, "category"] == "Food desserts"
