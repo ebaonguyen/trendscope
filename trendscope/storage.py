@@ -62,6 +62,8 @@ SCHEMAS: dict[str, pa.Schema] = {
     "wiki_top": pa.schema([("date", pa.date32()), ("article", pa.string()),
                            ("views", pa.int64()), ("rank", pa.int64())]),
     "gtrends": pa.schema(_SIGNAL + [("fetched_at", pa.timestamp("us", tz="UTC"))]),
+    # GDELT news articles per day for watchlist terms (value), and all articles GDELT saw that day (total).
+    "gdelt_news": pa.schema(_SIGNAL + [("total", pa.float64()), ("fetched_at", pa.timestamp("us", tz="UTC"))]),
     # Google Trends lookups made only to double-check discovered terms. Kept apart from
     # `gtrends` so a check can never turn into a second source "agreeing" with itself.
     "gtrends_confirm": pa.schema(_SIGNAL + [("fetched_at", pa.timestamp("us", tz="UTC"))]),
