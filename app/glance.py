@@ -17,8 +17,8 @@ from trendscope.ml.visuals import norm_key, youtube_thumb
 
 CSS = """
 <style>
-.tg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:4px 0 18px}
-.tg-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:4px 0 14px}
+.tg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:4px 0 18px;align-items:start}
+.tg-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:4px 0 14px;align-items:start}
 .tg-card{border:1px solid rgba(128,128,128,.25);border-radius:12px;overflow:hidden;background:transparent;
   display:flex;flex-direction:column;color:inherit;text-decoration:none}
 .tg-img{position:relative;aspect-ratio:16/9;background-size:cover;background-position:center;
@@ -314,3 +314,25 @@ def takeoff_heatmap(ts: pd.DataFrame, terms: list[str], days: int = 45):
     fig.update_layout(height=max(220, 28 * len(share) + 80), margin=dict(l=0, r=0, t=10, b=0),
                       plot_bgcolor="white", yaxis=dict(autorange="reversed"))
     return fig
+
+
+def trend_table(view: pd.DataFrame, ts: pd.DataFrame, scores: pd.DataFrame, labels: dict, days: int = 30) -> pd.DataFrame:
+    """The main trends list, one row per term: the Google Trends / Exploding Topics layout of
+    name, status, growth, a sparkline, when it started and where it was seen."""
+    if view.empty:
+        return pd.DataFrame()
+    started = scores.groupby("term")["first_seen"].min() if not scores.empty and "first_seen" in scores else {}
+    out = pd.DataFrame({
+        "term": view["term"],
+        "stage": view["stage"],
+        # Percent, rounded. New terms had ~nothing before, so a growth % would be meaningless.
+        "growth": [float("nan") if s == "New" else round((2 ** v - 1) * 100)
+                   for s, v in zip(view["stage"], view["velocity"], strict=True)],
+        "trend": [_series(ts, t, (list(s) or [None])[0], days) for t, s in zip(view["term"], view["sources"],
+                                                                                strict=True)],
+        "score": view["trend_score"],
+        "category": view["category"].str.replace("_", " ").str.capitalize(),
+        "sources": [[labels.get(x, x) for x in s] for s in view["sources"]],
+        "started": pd.to_datetime(view["term"].map(started)) if len(started) else pd.NaT,
+    })
+    return out.reset_index(drop=True)
