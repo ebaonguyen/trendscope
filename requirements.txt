@@ -15,7 +15,7 @@ pyyaml>=6
 pytrends>=4.9
 wordfreq>=3.1        # drops everyday English words from discovered terms
 mlflow>=3.0
-streamlit>=1.40
+streamlit>=1.68  # pills bind=, metric chart_data, st.navigation
 plotly>=5.20
 pytest>=8
 ruff>=0.6

@@ -34,7 +34,7 @@ categories:
     phrases: true
     subreddits: [MemeTemplatesOfficial, MemeEconomy, RobloxMemes]
     wikipedia: [Internet_meme, Know_Your_Meme]
-    google_trends: []
+    google_trends: [in this town, huss huss huss]   # 90 days of history, so no warm-up wait
     gdelt: []
     bluesky_queries: ["meme template", "meme format", "new meme"]
     youtube_queries: ["roblox meme", "meme format", "pov skit", "roblox funny"]
