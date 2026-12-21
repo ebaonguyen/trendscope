@@ -12,6 +12,7 @@ survive edits. Settings live in `config/sources.yaml` under `detection:`.
 | Clean | `ml/quality.py: clean_signals` | Drops sources with < 10 real days (`source_status`), blocklisted terms, Bluesky/YouTube search words and their plural/joined forms, common English single words (Zipf ≥ 4) in text sources, and terms not 2× more common in their category than average (`category_specific`). `config/phrases.txt` terms skip the word filters. |
 | Score | `ml/scoring.py: score_series` via `ml/score.py: compute_scores` | Windows: R = last `recent_days` (3; Google Trends 7 via `source_overrides`), B = the `baseline_days` (28) before R. Uncollected days are NaN, not 0 (`_covered`: a day counts if the source has ≥ 25% of its median rows; watchlist sources need the series' own row). Series with < 7 collected baseline days are dropped. |
 | Source filters | `ml/score.py: compute_scores` | `min_level` (Google Trends 20, Wikipedia 100 views/day, GDELT 5 articles/day) and `min_nonzero_share` (Google Trends 0.7). Post sources need `min_recent_docs` (12) authors over R. |
+| Generic words | `ml/quality.py: flag_generic_terms` (`detection.generic_terms`) | Single dictionary words (Zipf ≥ 3.5) from Hacker News get a `rejected_reason` unless the posts show context: written as a name (capitalized mid-title in ≥ 60% of sentence-case mentions, ≥ 3 mentions) or about one story (≥ 60% of its distinct titles share one of its top 3 co-terms, each ≥ 5× more common there than overall). phrases.txt and watchlist seeds are exempt. Rows stay in `trend_scores`; also written to `rejected_terms` / `rejected_history`. |
 | Gate + merge | `ml/scoring.py: leaderboard` | See below. |
 | Post-process | `ml/score.py: build_leaderboard` | `merge_fragments` (drop a term when ≥ 80% of its posts mention a higher-ranked one), Google Trends check (`gt_confirmed`, label only), `label_trends`, topic clusters (`ml/clustering.py`). None of these reorder the board. |
 
@@ -21,19 +22,73 @@ With r̄, b̄ the means over collected days of R and B:
 
 - **Spread floor:** `s_b = max(std_B (ddof=0), 0.5, 0.05·b̄, u·√max(b̄/u, 1))`, where `u` = the value of one post (`_count_floor`, Poisson noise for text shares).
 - **velocity** `v = log2((r̄ + 1) / (b̄ + 1))` (`EPS = 1` in the series' own units).
-- **zscore** `z = (r̄ − b̄) / s_b`: a 3-day mean against the spread of single days.
+- **zscore** `z = (r̄ − b̄) / s_b`: a 3-day mean against the spread of single days (`zscore_method = std`).
+- **robust log z** for level sources in `detection.level_scoring.sources` (Wikipedia; also the top-1000
+  breakouts), `zscore_method = robust_log`, see below.
+- **abs_growth** `r̄ − b̄` in the series' own units (extra views/day for Wikipedia); `min_abs_growth` in
+  `source_overrides` gates on it. **spike_share** = largest recent day ÷ window total; **baseline_days_n** = collected
+  baseline days. Both feed the board's `confidence` label.
 - **accel**: slope of a line fit to the R days (uncollected recent days filled with 0).
 - **g2** (post sources only, `_log_likelihood` / `signed_g2`): Dunning log-likelihood of k₁ of n₁ authors in R vs k₀ of n₀ in B, signed by direction. 10.83 ≈ p < 0.001 for one test.
 - **is_new**: first non-zero day ≥ start of R − 7 days (history visible to the call only).
 - **cooling**: last collected day in R < b̄ + ½(max_R − b̄) and max_R > b̄. Label only.
 - **emergence_score** `E = 100 · [0.45·clip(z,0,10)/10 + 0.35·clip(v,0,5)/5 + 0.10·[accel>0]] · (0.5 + 0.5·S) · (1.15 if new)`
   (an IsolationForest term was removed in #21; it changed no board in the Nov 24 - Dec 16 backtest), with `S = log1p(support) / max over the same call` (support = recent docs, else r̄). Weights: `scoring.WEIGHTS`.
+  Each part is kept as a column (`score_z`, `score_velocity`, `score_accel`, `support_mult`, `novelty_mult`;
+  `_emergence_parts`) and carried to the board for the dashboard's "Why this score".
+
+## Wikipedia: robust z on log pageviews (`_log_zscore`)
+
+**Why the old z exploded.** The 178,000 z-scores came from the top-1000 breakouts (`wiki_breakouts`):
+`fct_wiki_top_daily` only has a row on days an article made the top 1000, `_dense` filled the other days with 0,
+so `b̄ = 0`, `std = 0`, `s_b = 0.5` (the floor) and "Going postal" at 89,081 views/day got z = 89,081 / 0.5.
+Two errors stack: a missing day is *censored* (below that day's cutoff, ~7,500 views), not 0; and a fixed 0.5
+floor is meaningless for counts in the thousands. On the watchlist the same formula gives a page going
+1 → 20 views/day z = 19/0.5 = 38, far past every gate, although 20 views/day is a handful of readers; any
+noisy big page with the same tenfold rise can score lower.
+
+**Formula.** On `y = ln(1 + views)` over collected days:
+
+    z_log = (mean_R(y) − median_B(y)) / max(1.4826 · MAD_B(y), min_log_spread, 1 / sqrt(expm1(median_B(y)) + 1))
+
+- log: pageviews are multiplicative (a page doubling is the same event at 100 or 10,000 views), so a difference of
+  logs is a growth ratio and the spread is a relative noise level.
+- median / MAD: one viral baseline day doesn't inflate the spread and hide a later rise.
+- `min_log_spread` (0.10): the 25th percentile of watchlist articles' log MAD in Dec 2026; a flat baseline can't
+  claim less noise than a healthy page has.
+- Poisson floor `1/sqrt(λ)`: sd(ln X) of a count with mean λ; 0.71 at 1 view/day, 0.01 at 10,000. Small pages are
+  uncertain because they're small, not because their history is flat.
+- Top-1000 breakouts: missing days are filled with that day's cutoff (`fill_censored`), an upper bound, so growth
+  is a lower bound and z can't explode. Novelty uses the first day in the list.
+
+| case | old z | new z |
+|---|---:|---:|
+| 1 → 20 views/day, flat | 38 | 3.3 |
+| 0 → 20 views/day | 40 | 3.0 |
+| 1,000 → 10,000, flat | 180 | 23 |
+| Going postal (top 1000, Dec 19) | 178,163 | 14.4 |
+
+Absolute growth is a separate signal (`abs_growth`, `min_abs_growth` gate), so "relative growth on a big base" and
+"many extra readers" are both visible. Tradeoff: on noisy mid-sized pages the robust z is a bit lower than the std z
+would be when the baseline was quiet, and pages under ~20 views/day essentially can't reach high z.
+No cap is applied: the bound comes from the floors (|z| ≤ ln(ratio) / 0.10).
 
 ## Leaderboard (`leaderboard`)
 
 1. Eligible: `E ≥ min_score (10)` and (`z ≥ 1.5 and v ≥ 0.32` or `z ≥ 0.75 and v ≥ 0.58`) and, for post sources, `g2 ≥ min_g2 (10.83)`.
-2. Merge spellings with `term_key` (no `#`, no spaces, singular). Best series gives term/category/cooling; v, z, docs, new are maxima.
-3. **Corroboration:** `n_sources_agree` = distinct sources in the group with z > 2; `trend_score = max E × (1 + 0.25·max(n − 1, 0))`.
+0. Series with a `rejected_reason` are dropped.
+2. Merge spellings with `match_key`: `normalize_term` (lowercase, NFKC, no Wikipedia "(disambiguation)", no
+   `[tags]`, emoji, ™ or punctuation, "&" → "and", no leading "the"), then `term_key` (no `#`, no spaces, singular),
+   then `config/aliases.txt` (curated renamings, e.g. "gta 6 = gta vi"). Best series gives term/category/cooling
+   and the explain columns; v, z, docs, new are maxima.
+3. **Corroboration:** `n_sources_agree` = independent source *families* (`SOURCE_FAMILIES`: youtube + youtube_views,
+   bluesky + bluesky_trending, mastodon + mastodon_links, steam players + charts, wikipedia + top, Google Trends +
+   trending count once) with a qualifying series at z > `confirm_min_zscore` (2); `confirm_by: sources` is the old
+   distinct-source count. `trend_score = max E × confirm_mult`, `confirm_mult = 1 + 0.25·max(n − 1, 0)`.
+   `confirmed_by` lists each agreeing series as `source: 'term' (direct | normalized | alias, z)`.
+   No embedding/semantic model is used: matches are exact after normalization, or curated.
+5. **Confidence** (`add_confidence`, label only): low for a one-day spike (> ⅔ of the window), < 14 baseline days or
+   < 20 accounts; high for 2+ families or a steady rise on 21+ baseline days; else medium.
 4. `_drop_subsumed` (a word ≥ 60% covered by a phrase; near-duplicate phrases within 5%), ≤ `max_per_category` (12) per category, top `top_k` (50) plus each source's top 5.
 
 ## Labels (`label_trends`)
@@ -55,7 +110,9 @@ measured or still needs a backtest. Numbers are on ~200 flags and only a handful
 | 5 | Acceleration fills gaps with 0; warm-up and coverage define "a real day" differently | verified in code | `score_series`, `source_status` |
 | 6 | ~66-86 series tested daily with fixed z gates and no FDR control (watchlist sources only have z) | arithmetic case | `leaderboard` |
 | 7 | `S` is normalized per call, so E depends on which other series share the batch | verified in code | `_emergence` |
-| 8 | Agreement counts dependent sources (youtube + youtube_views) and almost never fires | measured | `n_sources_agree` |
+| 8 | ~~Agreement counts dependent sources (youtube + youtube_views)~~ families since Dec 2026; still almost never fires because few sources are scored | measured | `n_sources_agree` |
+| 14 | ~~Wikipedia z on near-zero / censored baselines (z up to 178,000)~~ | fixed Dec 2026 (`level_scoring`) | `_log_zscore`, `fill_censored` |
+| 15 | Generic dictionary words from HN (single-category, so `category_specific` never applies) | Dec 2026: `generic_terms`; labels too few to measure precision | `flag_generic_terms` |
 | 9 | Novelty bonus fires for most terms of a source that just finished warming up | measured | `is_new` |
 | 10 | Cooling flips ~37% day to day | measured | `cooling` |
 | 11 | One rule set for all categories; hold rate ranges from ~5% (memes) to ~74% (gadgets) | measured | `detection.leaderboard` |

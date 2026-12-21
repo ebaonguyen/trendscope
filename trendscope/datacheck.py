@@ -44,9 +44,9 @@ NOT_NULL = {name: [c for c in ("id", "video_id", "date", "term", "appid", "sourc
 DASHBOARD_MARTS = ["leaderboard", "timeseries", "sample_posts", "wiki_breakouts", "leaderboard_history",
                    "youtube_top_shorts", "games_movers", "memes_now", "youtube_rising_terms", "source_status",
                    "source_counts", "games_now", "games_rising", "charts_now", "media_movers", "trend_scores",
-                   "source_health", "term_visuals"]
+                   "source_health", "term_visuals", "rejected_terms", "rejected_history"]
 LEADERBOARD_COLS = ["term", "category", "trend_score", "sources", "velocity", "zscore", "is_new", "as_of"]
-LEADERBOARD_OPTIONAL = ["evidence", "format", "cooling"]  # the app hides these when a mart predates them
+LEADERBOARD_OPTIONAL = ["evidence", "format", "cooling", "confirmed_by", "confidence", "score_z"]  # the app hides these when a mart predates them
 NO_GAP_CHECK = {"steam_apps", "gtrends_confirm"}  # written only on some days
 
 

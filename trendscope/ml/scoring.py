@@ -10,15 +10,22 @@ longer baseline window right before it:
   cooling   = the latest day gave back over half the rise          already past its peak
 
 The final emergence_score blends them, weighted by how much support (docs) the term has.
+
+Pageview-like level sources (`level_scoring` in config, Wikipedia by default) replace the z-score with a
+robust z on log views: (mean of ln(1+x) now - median before) / max(1.4826 MAD, min_log_spread, 1/sqrt(level)).
+See docs/scoring-methodology.md for why (near-zero baselines gave z-scores in the tens of thousands).
 """
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import date, timedelta
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
 
-from ..config import BUZZ_CHART_SOURCES, CHART_SOURCES
+from ..config import BUZZ_CHART_SOURCES, CHART_SOURCES, ROOT
 
 EPS = 1.0
 MIN_BASELINE_DAYS = 7    # days a source must have collected inside the baseline window to be scored
@@ -30,6 +37,7 @@ WATCHLIST_SOURCES = {"wikipedia", "google_trends", "gdelt"}
 # day's small batch, so it moved with whatever else was scored, and dropping it changed no board
 # in the Nov 24 - Dec 16 backtest.
 WEIGHTS = {"z": 0.45, "velocity": 0.35, "accel": 0.10}
+MIN_LOG_SPREAD = 0.10  # ~10% day-to-day noise: the 25th percentile of watchlist articles' log-view MAD (Dec 2026)
 
 
 def _dense(df: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
@@ -71,8 +79,14 @@ def score_series(
     recent_days: int = 3,
     baseline_days: int = 28,
     min_recent_docs: int = 0,
+    log_sources: frozenset[str] | set[str] = frozenset(),
+    min_log_spread: float = MIN_LOG_SPREAD,
 ) -> pd.DataFrame:
-    """df needs: date, source, category, term, value (+ optional docs). One row per series out."""
+    """df needs: date, source, category, term, value (+ optional docs). One row per series out.
+
+    log_sources: level sources (pageviews) whose z-score is the robust log z (`_log_zscore`) instead of
+    (r - b) / std. Their `baseline_std` stays the plain std, for reference.
+    """
     if df.empty:
         return pd.DataFrame()
     df = df.copy()
@@ -112,13 +126,26 @@ def score_series(
     accel = pd.Series(np.polyfit(x, recent.values, 1)[0], index=grid.columns) if len(recent) > 1 else 0.0
 
     first_seen = df[df["value"] > 0].groupby("series")["date"].min()
+    zscore = (r_mean - b_mean) / b_std
+    method = pd.Series("std", index=grid.columns)
+    logged = grid.columns.str.split("|").str[0].isin(list(log_sources))  # grid lost its thin series above
+    if logged.any():
+        cols = grid.columns[logged]
+        zscore[cols] = _log_zscore(seen[cols], base[cols], min_log_spread)
+        method[cols] = "robust_log"
+    window_sum = seen.sum()
     out = pd.DataFrame({
         "recent_mean": r_mean,
         "baseline_mean": b_mean,
         "baseline_std": b_std,
         "velocity": np.log2((r_mean + EPS) / (b_mean + EPS)),
-        "zscore": (r_mean - b_mean) / b_std,
+        "zscore": zscore,
+        "zscore_method": method,
+        "abs_growth": r_mean - b_mean,  # in the series' own units: extra views/posts-per-1000 per day
         "accel": accel,
+        "baseline_days_n": base.notna().sum(),
+        # largest recent day / the window's total: 1/recent_days is an even rise, near 1 a one-day spike
+        "spike_share": (seen.max() / window_sum).where(window_sum > 0),
         "recent_nonzero": (seen > 0).sum() / seen.notna().sum().clip(lower=1),
         # Latest day already gave back over half the rise: in the backtest these held up a week
         # later ~25% of the time vs ~40% for the rest (on HN, Bluesky and Wikipedia: 0-10%).
@@ -141,7 +168,7 @@ def score_series(
     if out.empty:
         return out
 
-    out["emergence_score"] = _emergence(out)
+    out = pd.concat([out, _emergence_parts(out)], axis=1)
     out["as_of"] = as_of
     return out.drop(columns="series").sort_values("emergence_score", ascending=False)
 
@@ -185,29 +212,107 @@ def signed_g2(k1, n1, k0, n0) -> np.ndarray:
     return np.where(up, g2, -g2)
 
 
-def _emergence(df: pd.DataFrame) -> pd.Series:
-    z = df["zscore"].clip(0, 10) / 10
-    v = df["velocity"].clip(0, 5) / 5
-    a = (df["accel"] > 0).astype(float)
+def _log_zscore(recent: pd.DataFrame, base: pd.DataFrame, min_spread: float) -> pd.Series:
+    """Robust z on log views, for pageview-like counts (day x series frames, NaN = not collected).
+
+    Plain (r - b) / std fails on near-zero baselines: a page at 0-1 views/day has std ~0, so any visit
+    pushes z into the thousands, and a page growing 1 -> 20 views/day outranks one growing 1,000 -> 10,000.
+    On y = ln(1 + views) a change is a ratio, the median and MAD ignore one odd baseline day, and the
+    spread is floored at the larger of
+      * min_spread       typical day-to-day noise of a healthy page (10%), so a flat baseline isn't 0, and
+      * 1/sqrt(level)    Poisson noise of a count: sd(ln X) ~ 1/sqrt(lambda); 1 view/day -> 0.71, 10,000 -> 0.01.
+    So 1 -> 20 views/day gives z ~ 3.3 (a ratio of 10x, but on counts too small to be sure of), and
+    1,000 -> 10,000 gives z ~ 23. Absolute growth is a separate column (`abs_growth`) and gate (`min_abs_growth`).
+    """
+    yb, yr = np.log1p(base.clip(lower=0)), np.log1p(recent.clip(lower=0))
+    med = yb.median()
+    mad = 1.4826 * yb.sub(med, axis=1).abs().median()
+    poisson = 1 / np.sqrt(np.expm1(med).clip(lower=0) + 1)
+    spread = np.maximum(np.maximum(mad.fillna(0), min_spread), poisson)
+    return (yr.mean() - med) / spread
+
+
+def _emergence_parts(df: pd.DataFrame) -> pd.DataFrame:
+    """emergence_score and the parts it's built from, so the dashboard can show why a term scored what it did.
+
+    E = 100 * (score_z + score_velocity + score_accel) * support_mult * novelty_mult, where
+    score_z = 0.45 * clip(z, 0, 10) / 10, score_velocity = 0.35 * clip(v, 0, 5) / 5, score_accel = 0.10 if rising,
+    support_mult = 0.5 + 0.5 * log1p(support) / max over the batch, novelty_mult = 1.15 if new.
+    """
+    w = WEIGHTS
     support = np.log1p(df["recent_docs"].fillna(df["recent_mean"]))
     support = support / support.max() if support.max() > 0 else support
-    w = WEIGHTS
-    base = w["z"] * z + w["velocity"] * v + w["accel"] * a
-    return (100 * base * (0.5 + 0.5 * support) * np.where(df["is_new"], 1.15, 1.0)).round(2)
+    parts = pd.DataFrame({
+        "score_z": w["z"] * df["zscore"].clip(0, 10) / 10,
+        "score_velocity": w["velocity"] * df["velocity"].clip(0, 5) / 5,
+        "score_accel": w["accel"] * (df["accel"] > 0).astype(float),
+        "support_mult": 0.5 + 0.5 * support,
+        "novelty_mult": np.where(df["is_new"], 1.15, 1.0),
+    }, index=df.index)
+    base = parts["score_z"] + parts["score_velocity"] + parts["score_accel"]
+    parts["emergence_score"] = (100 * base * parts["support_mult"] * parts["novelty_mult"]).round(2)
+    return parts
+
+
+def _emergence(df: pd.DataFrame) -> pd.Series:
+    return _emergence_parts(df)["emergence_score"]
+
+
+def fill_censored(top: pd.DataFrame) -> pd.DataFrame:
+    """Top-N lists (Wikipedia's daily top 1000): a day an article is missing means "below that day's cutoff",
+    not 0. Fill those days with the cutoff (the smallest value listed that day), an upper bound on the true
+    value, so the baseline is never understated and growth is a lower bound. Days with no list at all stay
+    missing. Adds `censored` (True on filled rows).
+    """
+    if top.empty:
+        return top.assign(censored=pd.Series(dtype=bool))
+    cutoff = top.groupby("date")["value"].min()
+    keys = top[["source", "category", "term"]].drop_duplicates()
+    grid = keys.merge(pd.DataFrame({"date": cutoff.index}), how="cross")
+    out = grid.merge(top, on=["source", "category", "term", "date"], how="left")
+    out["censored"] = out["value"].isna()
+    out["value"] = out["value"].fillna(out["date"].map(cutoff))
+    return out
+
+
+# Sources that share their underlying content or audience count once when they agree: YouTube posts and
+# YouTube views are the same videos, Bluesky's trending list is computed from Bluesky posts, Steam's charts
+# and player counts are the same store. A source not listed is its own family.
+SOURCE_FAMILIES = {
+    "youtube": "youtube", "youtube_views": "youtube",
+    "bluesky": "bluesky", "bluesky_trending": "bluesky",
+    "mastodon": "mastodon", "mastodon_links": "mastodon",
+    "steam_players": "steam", "steam_charts": "steam",
+    "wikipedia": "wikipedia", "wikipedia_top": "wikipedia",
+    "google_trends": "google_search", "google_trending": "google_search",
+}
+
+
+def family(source: str) -> str:
+    return SOURCE_FAMILIES.get(source, source)
 
 
 def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, per_source: int = 5,
                 min_zscore: float = 1.5, min_velocity: float = 0.32, strong_velocity: float = 0.58,
-                strong_min_zscore: float = 0.75, max_per_category: int = 12, min_g2: float = 0.0) -> pd.DataFrame:
+                strong_min_zscore: float = 0.75, max_per_category: int = 12, min_g2: float = 0.0,
+                confirm_by: str = "families", confirm_min_zscore: float = 2.0) -> pd.DataFrame:
     """Collapse per-source scores into one row per term, rewarding cross-source agreement.
 
     Only clearly rising series qualify (z-score, growth and score thresholds), so the board is
     never padded with weak signals. Noisy, high-volume sources (social posts) naturally out-score
     steadier ones (pageviews), so each source's top `per_source` qualifying terms are kept, and
     no category gets more than `max_per_category` terms.
+
+    Agreement: a qualifying series with z > confirm_min_zscore confirms its term. confirm_by "families"
+    counts independent source families (SOURCE_FAMILIES: youtube + youtube_views count once); "sources"
+    is the old count of distinct sources. `confirmed_by` says which series agreed and how they matched
+    (direct = same term, normalized = same term after normalize_term, alias = config/aliases.txt).
+    Series with a `rejected_reason` (quality.flag_generic_terms) never qualify.
     """
     if scores.empty:
         return scores
+    if "rejected_reason" in scores:
+        scores = scores[scores["rejected_reason"].isna()]
     clear = (scores["zscore"] >= min_zscore) & (scores["velocity"] >= min_velocity)
     strong = (scores["zscore"] >= strong_min_zscore) & (scores["velocity"] >= strong_velocity)
     significant = scores["g2"].isna() | (scores["g2"] >= min_g2) if "g2" in scores else True
@@ -215,10 +320,11 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
     if s.empty:
         return s
     # Same term in another spelling across sources ("labubus", "#labubu", "in this town" /
-    # "inthistown") counts as one, so the sources can agree with each other.
-    s = s.assign(key=s["term"].map(term_key))
-    agg = (s.sort_values("emergence_score", ascending=False)
-           .groupby("key")
+    # "inthistown", "Nothing (company)" / "nothing") counts as one, so the sources can agree with each other.
+    s = s.assign(key=s["term"].map(match_key), family=s["source"].map(family))
+    s = s.sort_values("emergence_score", ascending=False)
+    extra = {c: (c, "first") for c in EXPLAIN_COLS if c in s}
+    agg = (s.groupby("key", sort=False)
            .agg(term=("term", "first"),
                 category=("category", "first"),
                 best_score=("emergence_score", "max"),
@@ -227,24 +333,126 @@ def leaderboard(scores: pd.DataFrame, top_k: int = 50, min_score: float = 10.0, 
                 zscore=("zscore", "max"),
                 recent_docs=("recent_docs", "max"),
                 is_new=("is_new", "max"),
-                **({"cooling": ("cooling", "first")} if "cooling" in s else {}))
+                top_source=("source", "first"),
+                **({"cooling": ("cooling", "first")} if "cooling" in s else {}),
+                **extra)
            .reset_index())
-    agree = s[s["zscore"] > 2].groupby("key")["source"].nunique()
+    agreeing = s[s["zscore"] > confirm_min_zscore]
+    by = "family" if confirm_by == "families" else "source"
+    agree = agreeing.groupby("key")[by].nunique()
     agg["n_sources_agree"] = agg["key"].map(agree).fillna(0).astype(int)
-    agg["trend_score"] = (agg["best_score"] * (1 + 0.25 * (agg["n_sources_agree"] - 1).clip(lower=0))).round(2)
+    agg["confirm_mult"] = 1 + 0.25 * (agg["n_sources_agree"] - 1).clip(lower=0)
+    agg["trend_score"] = (agg["best_score"] * agg["confirm_mult"]).round(2)
+    agg["confirmed_by"] = agg["key"].map(_confirmations(agreeing, agg.set_index("key")["term"])).map(
+        lambda x: x if isinstance(x, list) else [])
     agg = _drop_subsumed(agg.sort_values("trend_score", ascending=False))
     agg = agg.groupby("category", group_keys=False).head(max_per_category)
     keep = set(agg["key"].head(top_k))
-    for _, g in s.sort_values("emergence_score", ascending=False).groupby("source"):
+    for _, g in s.groupby("source"):
         keep |= set(g["key"].head(per_source)) & set(agg["key"])
-    return agg[agg["key"].isin(keep)].drop(columns="key").reset_index(drop=True)
+    out = agg[agg["key"].isin(keep)].drop(columns="key").reset_index(drop=True)
+    return add_confidence(out)
+
+
+# Per-series components carried onto the board from the term's best series (for "why this score").
+EXPLAIN_COLS = ("accel", "recent_mean", "baseline_mean", "abs_growth", "zscore_method", "g2", "spike_share",
+                "baseline_days_n", "recent_nonzero", "score_z", "score_velocity", "score_accel", "support_mult",
+                "novelty_mult")
+
+
+def _confirmations(agreeing: pd.DataFrame, board_term: pd.Series) -> pd.Series:
+    """key -> ["source: 'term' (match, z)"] for each agreeing series, best first."""
+    if agreeing.empty:
+        return pd.Series(dtype=object)
+    out: dict[str, list[str]] = {}
+    for r in agreeing.drop_duplicates(["key", "source"]).itertuples():
+        main = board_term.get(r.key, r.term)
+        how = "direct" if r.term == main else "normalized" if term_key(r.term) == term_key(main) else "alias"
+        out.setdefault(r.key, []).append(f"{r.source}: '{r.term}' ({how}, z {r.zscore:.1f})")
+    return pd.Series(out, dtype=object)
+
+
+def add_confidence(board: pd.DataFrame) -> pd.DataFrame:
+    """`confidence` (high / medium / low) and `confidence_notes`: how much the data behind a score can carry it.
+
+    low:  a one-day spike (largest day > 2/3 of the window), under 14 days of baseline, or a post source with
+          under 20 distinct accounts behind it
+    high: confirmed by 2+ independent families, or a steady rise (every recent day non-zero, no day > half the
+          window) on 21+ baseline days
+    The label is shown next to the score; it doesn't change the ranking.
+    """
+    if board.empty:
+        return board.assign(confidence=pd.Series(dtype=str), confidence_notes=pd.Series(dtype=object))
+    levels, notes = [], []
+    for r in board.to_dict("records"):
+        why, low = [], False
+        spike, days, docs = r.get("spike_share"), r.get("baseline_days_n"), r.get("recent_docs")
+        if pd.notna(spike) and spike > 2 / 3:
+            low = True
+            why.append(f"one-day spike ({spike:.0%} of the window on one day)")
+        if pd.notna(days) and days < 14:
+            low = True
+            why.append(f"short baseline ({int(days)} days)")
+        if pd.notna(docs) and docs < 20:
+            low = True
+            why.append(f"few accounts ({int(docs)})")
+        steady = (pd.notna(spike) and spike <= 0.5 and r.get("recent_nonzero", 0) >= 1
+                  and pd.notna(days) and days >= 21)
+        if r.get("n_sources_agree", 0) >= 2:
+            why.append(f"confirmed by {r['n_sources_agree']} independent sources")
+        if steady and not low:
+            why.append("steady rise on a full baseline")
+        levels.append("low" if low else "high" if r.get("n_sources_agree", 0) >= 2 or steady else "medium")
+        notes.append(why)
+    return board.assign(confidence=levels, confidence_notes=notes)
+
+
+_NAME_TAG = re.compile(r"\s*\([^)]*\)\s*$")   # Wikipedia disambiguation: "Nothing (company)"
+_BRACKETS = re.compile(r"\[[^\]]*\]")         # Roblox title tags: "[🏆] Rivals", "[UPD] ..."
+
+
+def normalize_term(term: str) -> str:
+    """Lowercase words of a name with formatting noise removed, for matching across sources.
+
+    Strips Wikipedia disambiguation in parentheses, bracketed tags, emoji, trademark signs and punctuation,
+    turns "&" into "and" and drops a leading "the": "Nothing (company)" -> "nothing",
+    "[🏆] Rivals" -> "rivals", "The Game Awards" -> "game awards", "Brookhaven 🏡RP" -> "brookhaven rp".
+    """
+    t = unicodedata.normalize("NFKC", re.sub("[™®©℠]", "", str(term))).lower().strip()
+    t = _BRACKETS.sub(" ", _NAME_TAG.sub("", t)).replace("&", " and ")
+    t = "".join(c if (unicodedata.category(c)[0] in "LN" or c in "#+") else " " for c in t)
+    words = t.split()
+    if len(words) > 1 and words[0] == "the":
+        words = words[1:]
+    return " ".join(words)
 
 
 def term_key(term: str) -> str:
-    """Spelling-insensitive key: no '#', no spaces, singular ("blind boxes" -> "blindbox")."""
+    """Spelling-insensitive key: normalized, no '#', no spaces, singular ("blind boxes" -> "blindbox")."""
     from .quality import _singular
 
-    return _singular("".join(term.lstrip("#").split()))
+    return _singular("".join(normalize_term(term).replace("#", " ").split()))
+
+
+@lru_cache
+def aliases() -> dict[str, str]:
+    """config/aliases.txt: names that mean the same thing ("gta 6 = gta vi"), key -> the group's first key."""
+    path = ROOT / "config" / "aliases.txt"
+    out: dict[str, str] = {}
+    if not path.exists():
+        return out
+    for line in path.read_text().splitlines():
+        names = [n.strip() for n in line.split("#", 1)[0].split("=") if n.strip()]
+        if len(names) > 1:
+            keys = [term_key(n) for n in names]
+            for k in keys:
+                out[k] = keys[0]
+    return out
+
+
+def match_key(term: str) -> str:
+    k = term_key(term)
+    return aliases().get(k, k)
 
 
 # Sources that measure people acting (searching, reading, playing, listening, buying) rather than

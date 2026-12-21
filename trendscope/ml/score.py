@@ -44,23 +44,47 @@ def default_as_of() -> date:
     return datetime.now(UTC).date() - timedelta(days=1)
 
 
-def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _level_args(cfg: dict) -> dict:
+    """score_series kwargs for `detection.level_scoring` (robust log z for pageview-like sources)."""
+    lv = cfg.get("level_scoring") or {}
+    if not lv.get("enabled"):
+        return {}
+    return {"log_sources": frozenset(lv.get("sources", ["wikipedia"])),
+            "min_log_spread": lv.get("min_log_spread", scoring.MIN_LOG_SPREAD)}
+
+
+def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict,
+                   posts: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Clean and score every series as of a day. Pure (no writes), so the backtest can replay history.
 
-    Returns (scores, source status).
+    posts (load_posts, any range; only days <= as_of are read): needed for `detection.generic_terms`;
+    without them no term is rejected as generic. Returns (scores, source status); rejected series stay in
+    scores with a `rejected_reason`.
     """
     sig, status = quality.clean_signals(sig, as_of, cfg["recent_days"])
     overrides = cfg.get("source_overrides", {})
+    level = _level_args(cfg)
     text = sig[sig["docs"].notna()]
     ts = sig[sig["docs"].isna()].drop(columns="docs")
     parts = [scoring.score_series(text, as_of, cfg["recent_days"], cfg["baseline_days"], cfg["min_recent_docs"])]
     special = [s for s in overrides if "recent_days" in overrides[s]]
     for src in special:  # sources with their own "now" window
         parts.append(scoring.score_series(ts[ts["source"] == src], as_of, overrides[src]["recent_days"],
-                                          cfg["baseline_days"]))
-    parts.append(scoring.score_series(ts[~ts["source"].isin(special)], as_of, cfg["recent_days"], cfg["baseline_days"]))
+                                          cfg["baseline_days"], **level))
+    parts.append(scoring.score_series(ts[~ts["source"].isin(special)], as_of, cfg["recent_days"], cfg["baseline_days"],
+                                      **level))
     scores = pd.concat([p for p in parts if not p.empty] or [pd.DataFrame()], ignore_index=True)
-    return _source_filters(scores, overrides), status
+    scores = _source_filters(scores, overrides)
+    return quality.flag_generic_terms(scores, posts, as_of, cfg["recent_days"], cfg.get("generic_terms")), status
+
+
+def filter_posts(cfg: dict, since: date) -> pd.DataFrame | None:
+    """Posts the generic-term check reads (its sources only), or None when the check is off."""
+    g = cfg.get("generic_terms") or {}
+    if not g.get("enabled"):
+        return None
+    posts = load_posts(since)
+    return posts[posts["source"].isin(g.get("sources", quality.GENERIC_DEFAULTS["sources"]))]
 
 
 def _source_filters(scores: pd.DataFrame, overrides: dict) -> pd.DataFrame:
@@ -72,6 +96,9 @@ def _source_filters(scores: pd.DataFrame, overrides: dict) -> pd.DataFrame:
         if "min_level" in o:  # too little interest to trust the movement
             scores = scores[~(mine & (scores["recent_mean"] < o["min_level"]))]
             mine = scores["source"] == src
+        if "min_abs_growth" in o and "abs_growth" in scores:  # a big ratio on a handful of extra views/day
+            scores = scores[~(mine & (scores["abs_growth"] < o["min_abs_growth"]))]
+            mine = scores["source"] == src
         if "min_nonzero_share" in o:  # flickers between 0 and a value: too rare to measure
             scores = scores[~(mine & (scores["recent_nonzero"] < o["min_nonzero_share"]))]
     return scores
@@ -80,8 +107,9 @@ def _source_filters(scores: pd.DataFrame, overrides: dict) -> pd.DataFrame:
 def score_terms(as_of: date | None = None) -> pd.DataFrame:
     cfg = detection()
     as_of = as_of or default_as_of()
-    scores, status = compute_scores(load_signals(), as_of, cfg)
+    scores, status = compute_scores(load_signals(), as_of, cfg, filter_posts(cfg, as_of - timedelta(days=cfg["recent_days"])))
     storage.write_mart("source_status", status)
+    _write_rejected(scores, as_of)
     if scores.empty:
         storage.write_mart("trend_scores", scores)
         storage.write_mart("games_movers", scores)
@@ -92,6 +120,21 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
         movers = scores[scores["source"].isin(sources) & (scores["velocity"] > 0)].head(n) if len(scores) else scores
         storage.write_mart(mart, movers)
     return scores
+
+
+REJECTED_COLS = ["as_of", "term", "source", "category", "rejected_reason", "generic_zipf", "name_share",
+                 "story_share", "story_terms", "emergence_score", "zscore", "velocity", "recent_docs"]
+
+
+def _write_rejected(scores: pd.DataFrame, as_of: date) -> None:
+    """Today's rejected candidates (rejected_terms) and every day's (rejected_history), for review."""
+    rej = scores[scores["rejected_reason"].notna()] if "rejected_reason" in scores else scores.iloc[:0]
+    rej = rej.assign(as_of=as_of).reindex(columns=REJECTED_COLS)
+    storage.write_mart("rejected_terms", rej)
+    path = storage.MARTS_DIR / "rejected_history.parquet"
+    hist = pd.read_parquet(path) if path.exists() else pd.DataFrame(columns=REJECTED_COLS)
+    hist = hist[pd.to_datetime(hist["as_of"]).dt.date != as_of]
+    pd.concat([d for d in (hist, rej) if not d.empty] or [rej], ignore_index=True).to_parquet(path, index=False)
 
 
 def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
@@ -123,7 +166,21 @@ def wiki_breakouts(as_of: date | None = None, top_k: int = 30) -> pd.DataFrame:
     cfg = detection()
     as_of = as_of or default_as_of()
     top = _read("select signal_date as date, source, category, term, value from fct_wiki_top_daily")
-    scored = scoring.score_series(top, as_of, cfg["recent_days"], cfg["baseline_days"]).head(top_k)
+    top["date"] = pd.to_datetime(top["date"]).dt.date
+    level = _level_args(cfg)
+    if level:  # missing from the top 1000 = below that day's cutoff, not 0 (see scoring.fill_censored)
+        first = top.groupby("term")["date"].min()
+        top = scoring.fill_censored(top).drop(columns="censored")
+        level = {**level, "log_sources": level["log_sources"] | {"wikipedia_top"}}
+    scored = scoring.score_series(top, as_of, cfg["recent_days"], cfg["baseline_days"], **level)
+    if level and not scored.empty:  # novelty from the first day in the list, not the filled cutoff days
+        recent_start = as_of - timedelta(days=cfg["recent_days"] - 1)
+        scored["first_seen"] = scored["term"].map(first)
+        scored["is_new"] = scored["first_seen"] >= recent_start - timedelta(days=7)
+        parts = scoring._emergence_parts(scored)
+        scored[parts.columns] = parts
+        scored = scored.sort_values("emergence_score", ascending=False)
+    scored = scored.head(top_k)
     storage.write_mart("wiki_breakouts", scored)
     return scored
 
@@ -436,4 +493,4 @@ def _log_run(mlflow, board, scores, cfg):
             "multi_source_terms": int((board["n_sources_agree"] >= 2).sum()) if len(board) else 0,
         })
         if not board.empty:
-            mlflow.log_table(board.astype({c: str for c in ("sources", "variants") if c in board}).drop(columns=["as_of"]), "leaderboard.json")
+            mlflow.log_table(board.astype({c: str for c in ("sources", "variants", "confirmed_by", "confidence_notes") if c in board}).drop(columns=["as_of"]), "leaderboard.json")

@@ -421,3 +421,43 @@ def compare_chart(ts: pd.DataFrame, terms: list[str], days: int = 60):
                       legend=dict(orientation="h", y=-0.15), xaxis=dict(gridcolor=GRID),
                       yaxis=dict(title="Interest (own peak = 100)", gridcolor=GRID, range=[0, 105]))
     return fig
+
+
+def explain_html(r, labels: dict) -> str:
+    """Score breakdown for one board row: the parts of emergence_score, the raw signals and the confidence."""
+    def num(x, fmt="{:.2f}"):
+        return "-" if x is None or pd.isna(x) else fmt.format(x)
+
+    src = r.get("top_source")
+    parts = [("z-score part", r.get("score_z"), f"0.45 x clip(z {num(r.get('zscore'), '{:.1f}')}, 0, 10) / 10"
+              + (" (robust, log views)" if r.get("zscore_method") == "robust_log" else "")),
+             ("velocity part", r.get("score_velocity"), f"0.35 x clip(v {num(r.get('velocity'))}, 0, 5) / 5"),
+             ("acceleration part", r.get("score_accel"), f"slope over the recent days {num(r.get('accel'))}"),
+             ("support multiplier", r.get("support_mult"), "0.5 + 0.5 x log(accounts or level), scaled to the day"),
+             ("novelty multiplier", r.get("novelty_mult"), "1.15 if first seen in the last ~10 days"),
+             ("confirmation multiplier", r.get("confirm_mult"), f"+25% per extra independent source "
+              f"({int(r.get('n_sources_agree') or 0)} agreeing)")]
+    rows = "".join(f"<tr><td>{_e(n)}</td><td style='text-align:right'>{num(v)}</td><td>{_e(how)}</td></tr>"
+                   for n, v, how in parts)
+    growth = r.get("recent_mean"), r.get("baseline_mean")
+    facts = [f"Top source: {_e(labels.get(src, src))}",
+             f"Now {num(growth[0], '{:,.1f}')} vs before {num(growth[1], '{:,.1f}')} per day "
+             f"(absolute growth {num(r.get('abs_growth'), '{:+,.1f}')}, relative {glance_ratio(r.get('velocity'))})"]
+    if pd.notna(r.get("recent_docs")):
+        facts.append(f"{int(r['recent_docs'])} distinct accounts in the recent window"
+                     + (f", G2 {r['g2']:.1f}" if pd.notna(r.get("g2")) else ""))
+    if pd.notna(r.get("spike_share")):
+        facts.append(f"Largest recent day = {r['spike_share']:.0%} of the window; "
+                     f"{num(r.get('baseline_days_n'), '{:.0f}')} baseline days collected")
+    conf = r.get("confirmed_by")
+    if conf is not None and len(conf):
+        facts.append("Confirmed by: " + "; ".join(_e(c) for c in conf))
+    notes = r.get("confidence_notes")
+    facts.append(f"<b>Confidence: {_e(r.get('confidence', '-'))}</b>"
+                 + (" (" + "; ".join(_e(n) for n in notes) + ")" if notes is not None and len(notes) else ""))
+    return ("<table style='font-size:0.85rem;width:100%'><tr><th>part</th><th>value</th><th>how</th></tr>"
+            + rows + "</table><ul style='font-size:0.85rem'>" + "".join(f"<li>{f}</li>" for f in facts) + "</ul>")
+
+
+def glance_ratio(velocity) -> str:
+    return "-" if velocity is None or pd.isna(velocity) else f"x{2 ** velocity:.1f}"

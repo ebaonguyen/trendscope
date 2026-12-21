@@ -1,0 +1,9 @@
+# Names that mean the same thing, so sources using different names can confirm each other.
+# One group per line, separated by "=". Spelling, case, "#", spaces, plurals, "the" and Wikipedia's
+# "(disambiguation)" are already matched automatically; list only real renamings here.
+# Matches through this file are labelled "alias" in the leaderboard's confirmed_by column.
+# Lines starting with # are ignored.
+
+gta 6 = gta vi = grand theft auto vi
+6 7 = six seven
+skibidi toilet = skibidi toilets

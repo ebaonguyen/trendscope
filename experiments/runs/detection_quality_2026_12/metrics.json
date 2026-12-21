@@ -1,0 +1,655 @@
+{
+  "spec": {
+    "id": "detection_quality_2026_12",
+    "hypothesis": "(1) Rejecting single dictionary words from Hacker News that are used neither as a name nor about one story removes generic words without losing labelled-real terms. (2) A robust z on log pageviews (median/MAD, floored at 10% and Poisson noise) keeps Wikipedia z-scores in a sane range without changing which watchlist articles qualify much. (3) Counting independent source families instead of sources for confirmation does not change the board today (few sources are scored), but stops dependent sources (youtube + youtube_views) from confirming each other once they are.\n",
+    "primary_metric": "precision",
+    "guardrails": [
+      "hold_rate",
+      "recall_labelled",
+      "real_found",
+      "one_day_terms"
+    ],
+    "start": "2026-11-24",
+    "end": "2026-12-19",
+    "horizon": 7,
+    "variants": [
+      {
+        "name": "baseline"
+      },
+      {
+        "name": "generic_hn",
+        "detection": {
+          "generic_terms": {
+            "enabled": true
+          }
+        }
+      },
+      {
+        "name": "wiki_log",
+        "detection": {
+          "level_scoring": {
+            "enabled": true
+          }
+        }
+      },
+      {
+        "name": "families",
+        "detection": {
+          "leaderboard": {
+            "confirm_by": "families"
+          }
+        }
+      },
+      {
+        "name": "all_on",
+        "detection": {
+          "generic_terms": {
+            "enabled": true
+          },
+          "level_scoring": {
+            "enabled": true
+          },
+          "leaderboard": {
+            "confirm_by": "families"
+          }
+        }
+      }
+    ]
+  },
+  "meta": {
+    "start": "2026-11-24",
+    "end": "2026-12-19",
+    "horizon": 7,
+    "git": "9cfcc09+dirty",
+    "data_key": "2739cfb63a38fccd",
+    "labels_marked": 76
+  },
+  "results": {
+    "baseline": {
+      "days_with_board": 26,
+      "flags": 182,
+      "unique_terms": 68,
+      "avg_board": 7.0,
+      "board_overlap": 0.39,
+      "hold_rate": 0.185,
+      "labelled": 43,
+      "precision": 0.674,
+      "real_found": 29,
+      "noise_flagged": 14,
+      "lead_days_real": 0.0,
+      "held_judged": 146,
+      "one_day_terms": 0.279,
+      "spike_flags": 0.176,
+      "labelled_real": 45,
+      "recall_labelled": 0.644,
+      "hold_first_half": 0.212,
+      "hold_second_half": 0.091,
+      "by_category": {
+        "activities_hobbies": {
+          "n": 8,
+          "hold_rate": 0.125
+        },
+        "collectibles_toys": {
+          "n": 13,
+          "hold_rate": 0.231,
+          "labelled": 4,
+          "precision": 1.0
+        },
+        "fashion_beauty": {
+          "n": 8,
+          "hold_rate": 0.25,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "food_desserts": {
+          "n": 6,
+          "hold_rate": 0.0,
+          "labelled": 3,
+          "precision": 0.33
+        },
+        "games": {
+          "n": 11,
+          "hold_rate": 0.0,
+          "labelled": 5,
+          "precision": 0.8
+        },
+        "media_entertainment": {
+          "n": 6,
+          "hold_rate": 0.5
+        },
+        "memes_formats": {
+          "n": 4,
+          "hold_rate": 0.25
+        },
+        "memes_internet": {
+          "n": 20,
+          "hold_rate": 0.0,
+          "labelled": 10,
+          "precision": 0.0
+        },
+        "tech_gadgets": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "tech_news": {
+          "n": 70,
+          "hold_rate": 0.243,
+          "labelled": 19,
+          "precision": 0.95
+        }
+      },
+      "by_source": {
+        "bluesky": {
+          "n": 35,
+          "hold_rate": 0.0,
+          "labelled": 17,
+          "precision": 0.24
+        },
+        "gdelt": {
+          "n": 19,
+          "hold_rate": 0.316,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "google_trends": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 2,
+          "precision": 1.0
+        },
+        "hackernews": {
+          "n": 70,
+          "hold_rate": 0.243,
+          "labelled": 19,
+          "precision": 0.95
+        },
+        "wikipedia": {
+          "n": 22,
+          "hold_rate": 0.182,
+          "labelled": 4,
+          "precision": 1.0
+        }
+      }
+    },
+    "generic_hn": {
+      "days_with_board": 26,
+      "flags": 168,
+      "unique_terms": 63,
+      "avg_board": 6.5,
+      "board_overlap": 0.39,
+      "hold_rate": 0.194,
+      "labelled": 42,
+      "precision": 0.667,
+      "real_found": 28,
+      "noise_flagged": 14,
+      "lead_days_real": 0.0,
+      "held_judged": 134,
+      "one_day_terms": 0.27,
+      "spike_flags": 0.179,
+      "labelled_real": 45,
+      "recall_labelled": 0.622,
+      "hold_first_half": 0.225,
+      "hold_second_half": 0.094,
+      "by_category": {
+        "activities_hobbies": {
+          "n": 8,
+          "hold_rate": 0.125
+        },
+        "collectibles_toys": {
+          "n": 14,
+          "hold_rate": 0.214,
+          "labelled": 4,
+          "precision": 1.0
+        },
+        "fashion_beauty": {
+          "n": 8,
+          "hold_rate": 0.25,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "food_desserts": {
+          "n": 6,
+          "hold_rate": 0.0,
+          "labelled": 3,
+          "precision": 0.33
+        },
+        "games": {
+          "n": 11,
+          "hold_rate": 0.0,
+          "labelled": 5,
+          "precision": 0.8
+        },
+        "media_entertainment": {
+          "n": 6,
+          "hold_rate": 0.5
+        },
+        "memes_formats": {
+          "n": 4,
+          "hold_rate": 0.25
+        },
+        "memes_internet": {
+          "n": 20,
+          "hold_rate": 0.0,
+          "labelled": 10,
+          "precision": 0.0
+        },
+        "tech_gadgets": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "tech_news": {
+          "n": 57,
+          "hold_rate": 0.281,
+          "labelled": 18,
+          "precision": 0.94
+        }
+      },
+      "by_source": {
+        "bluesky": {
+          "n": 35,
+          "hold_rate": 0.0,
+          "labelled": 17,
+          "precision": 0.24
+        },
+        "gdelt": {
+          "n": 19,
+          "hold_rate": 0.316,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "google_trends": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 2,
+          "precision": 1.0
+        },
+        "hackernews": {
+          "n": 58,
+          "hold_rate": 0.276,
+          "labelled": 18,
+          "precision": 0.94
+        },
+        "wikipedia": {
+          "n": 22,
+          "hold_rate": 0.182,
+          "labelled": 4,
+          "precision": 1.0
+        }
+      }
+    },
+    "wiki_log": {
+      "days_with_board": 26,
+      "flags": 186,
+      "unique_terms": 68,
+      "avg_board": 7.2,
+      "board_overlap": 0.4,
+      "hold_rate": 0.187,
+      "labelled": 43,
+      "precision": 0.674,
+      "real_found": 29,
+      "noise_flagged": 14,
+      "lead_days_real": 0.0,
+      "held_judged": 150,
+      "one_day_terms": 0.279,
+      "spike_flags": 0.172,
+      "labelled_real": 45,
+      "recall_labelled": 0.644,
+      "hold_first_half": 0.216,
+      "hold_second_half": 0.088,
+      "by_category": {
+        "activities_hobbies": {
+          "n": 8,
+          "hold_rate": 0.125
+        },
+        "collectibles_toys": {
+          "n": 15,
+          "hold_rate": 0.267,
+          "labelled": 4,
+          "precision": 1.0
+        },
+        "fashion_beauty": {
+          "n": 10,
+          "hold_rate": 0.2,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "food_desserts": {
+          "n": 6,
+          "hold_rate": 0.0,
+          "labelled": 3,
+          "precision": 0.33
+        },
+        "games": {
+          "n": 11,
+          "hold_rate": 0.0,
+          "labelled": 5,
+          "precision": 0.8
+        },
+        "media_entertainment": {
+          "n": 6,
+          "hold_rate": 0.5
+        },
+        "memes_formats": {
+          "n": 4,
+          "hold_rate": 0.25
+        },
+        "memes_internet": {
+          "n": 20,
+          "hold_rate": 0.0,
+          "labelled": 10,
+          "precision": 0.0
+        },
+        "tech_gadgets": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "tech_news": {
+          "n": 70,
+          "hold_rate": 0.243,
+          "labelled": 19,
+          "precision": 0.95
+        }
+      },
+      "by_source": {
+        "bluesky": {
+          "n": 35,
+          "hold_rate": 0.0,
+          "labelled": 17,
+          "precision": 0.24
+        },
+        "gdelt": {
+          "n": 19,
+          "hold_rate": 0.316,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "google_trends": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 2,
+          "precision": 1.0
+        },
+        "hackernews": {
+          "n": 70,
+          "hold_rate": 0.243,
+          "labelled": 19,
+          "precision": 0.95
+        },
+        "wikipedia": {
+          "n": 26,
+          "hold_rate": 0.192,
+          "labelled": 4,
+          "precision": 1.0
+        }
+      }
+    },
+    "families": {
+      "days_with_board": 26,
+      "flags": 182,
+      "unique_terms": 68,
+      "avg_board": 7.0,
+      "board_overlap": 0.39,
+      "hold_rate": 0.185,
+      "labelled": 43,
+      "precision": 0.674,
+      "real_found": 29,
+      "noise_flagged": 14,
+      "lead_days_real": 0.0,
+      "held_judged": 146,
+      "one_day_terms": 0.279,
+      "spike_flags": 0.176,
+      "labelled_real": 45,
+      "recall_labelled": 0.644,
+      "hold_first_half": 0.212,
+      "hold_second_half": 0.091,
+      "by_category": {
+        "activities_hobbies": {
+          "n": 8,
+          "hold_rate": 0.125
+        },
+        "collectibles_toys": {
+          "n": 13,
+          "hold_rate": 0.231,
+          "labelled": 4,
+          "precision": 1.0
+        },
+        "fashion_beauty": {
+          "n": 8,
+          "hold_rate": 0.25,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "food_desserts": {
+          "n": 6,
+          "hold_rate": 0.0,
+          "labelled": 3,
+          "precision": 0.33
+        },
+        "games": {
+          "n": 11,
+          "hold_rate": 0.0,
+          "labelled": 5,
+          "precision": 0.8
+        },
+        "media_entertainment": {
+          "n": 6,
+          "hold_rate": 0.5
+        },
+        "memes_formats": {
+          "n": 4,
+          "hold_rate": 0.25
+        },
+        "memes_internet": {
+          "n": 20,
+          "hold_rate": 0.0,
+          "labelled": 10,
+          "precision": 0.0
+        },
+        "tech_gadgets": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "tech_news": {
+          "n": 70,
+          "hold_rate": 0.243,
+          "labelled": 19,
+          "precision": 0.95
+        }
+      },
+      "by_source": {
+        "bluesky": {
+          "n": 35,
+          "hold_rate": 0.0,
+          "labelled": 17,
+          "precision": 0.24
+        },
+        "gdelt": {
+          "n": 19,
+          "hold_rate": 0.316,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "google_trends": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 2,
+          "precision": 1.0
+        },
+        "hackernews": {
+          "n": 70,
+          "hold_rate": 0.243,
+          "labelled": 19,
+          "precision": 0.95
+        },
+        "wikipedia": {
+          "n": 22,
+          "hold_rate": 0.182,
+          "labelled": 4,
+          "precision": 1.0
+        }
+      }
+    },
+    "all_on": {
+      "days_with_board": 26,
+      "flags": 172,
+      "unique_terms": 63,
+      "avg_board": 6.6,
+      "board_overlap": 0.4,
+      "hold_rate": 0.196,
+      "labelled": 42,
+      "precision": 0.667,
+      "real_found": 28,
+      "noise_flagged": 14,
+      "lead_days_real": 0.0,
+      "held_judged": 138,
+      "one_day_terms": 0.27,
+      "spike_flags": 0.174,
+      "labelled_real": 45,
+      "recall_labelled": 0.622,
+      "hold_first_half": 0.229,
+      "hold_second_half": 0.091,
+      "by_category": {
+        "activities_hobbies": {
+          "n": 8,
+          "hold_rate": 0.125
+        },
+        "collectibles_toys": {
+          "n": 16,
+          "hold_rate": 0.25,
+          "labelled": 4,
+          "precision": 1.0
+        },
+        "fashion_beauty": {
+          "n": 10,
+          "hold_rate": 0.2,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "food_desserts": {
+          "n": 6,
+          "hold_rate": 0.0,
+          "labelled": 3,
+          "precision": 0.33
+        },
+        "games": {
+          "n": 11,
+          "hold_rate": 0.0,
+          "labelled": 5,
+          "precision": 0.8
+        },
+        "media_entertainment": {
+          "n": 6,
+          "hold_rate": 0.5
+        },
+        "memes_formats": {
+          "n": 4,
+          "hold_rate": 0.25
+        },
+        "memes_internet": {
+          "n": 20,
+          "hold_rate": 0.0,
+          "labelled": 10,
+          "precision": 0.0
+        },
+        "tech_gadgets": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "tech_news": {
+          "n": 57,
+          "hold_rate": 0.281,
+          "labelled": 18,
+          "precision": 0.94
+        }
+      },
+      "by_source": {
+        "bluesky": {
+          "n": 35,
+          "hold_rate": 0.0,
+          "labelled": 17,
+          "precision": 0.24
+        },
+        "gdelt": {
+          "n": 19,
+          "hold_rate": 0.316,
+          "labelled": 1,
+          "precision": 1.0
+        },
+        "google_trends": {
+          "n": 0,
+          "hold_rate": null,
+          "labelled": 2,
+          "precision": 1.0
+        },
+        "hackernews": {
+          "n": 58,
+          "hold_rate": 0.276,
+          "labelled": 18,
+          "precision": 0.94
+        },
+        "wikipedia": {
+          "n": 26,
+          "hold_rate": 0.192,
+          "labelled": 4,
+          "precision": 1.0
+        }
+      }
+    }
+  },
+  "diffs": {
+    "generic_hn": {
+      "added": {},
+      "dropped": {
+        "archive": null,
+        "browser": false,
+        "crypto": false,
+        "cyber": false,
+        "vulnerability": false
+      },
+      "missed_real": [
+        "crypto"
+      ],
+      "added_real": [],
+      "added_noise": []
+    },
+    "wiki_log": {
+      "added": {},
+      "dropped": {},
+      "missed_real": [],
+      "added_real": [],
+      "added_noise": []
+    },
+    "families": {
+      "added": {},
+      "dropped": {},
+      "missed_real": [],
+      "added_real": [],
+      "added_noise": []
+    },
+    "all_on": {
+      "added": {},
+      "dropped": {
+        "archive": null,
+        "browser": false,
+        "crypto": false,
+        "cyber": false,
+        "vulnerability": false
+      },
+      "missed_real": [
+        "crypto"
+      ],
+      "added_real": [],
+      "added_noise": []
+    }
+  }
+}
