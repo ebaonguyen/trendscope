@@ -1,0 +1,16 @@
+{
+  "name": "2026-12-20",
+  "as_of": "2026-12-19",
+  "source_commit": "9cfcc09b4e7c95b0198a87ba859863b4f291a3e5",
+  "input_days": 45,
+  "files": {
+    "inputs/posts.parquet": "e429da4279b6a14c8a5fdfc72f484d5980ec62acca654fb18ba1e46ef33098cc",
+    "inputs/signals.parquet": "e5202510a8da4d6f5f5771bfa76144c290d6862e724a5de980d9d4656e9c8d0f",
+    "inputs/wiki_top.parquet": "ef336eaa9d6231ba57104cb3a7b8212830fb7f7066fe783e48a1631e958d70eb",
+    "original/leaderboard.parquet": "a65dc043b5aba6cd119ac8532d507316888140d41825617b6e789653828704ee",
+    "original/source_status.parquet": "9c2db3cecc7c98da76a87bec41513b692bbde1146ce39f396f0179d7ffead21e",
+    "original/trend_scores.parquet": "886383f3df860a2a3e197f718da1c39a93085bd88fb22ea6896d876580c5ce35",
+    "original/wiki_breakouts.parquet": "5970e29adb72fc3573931b7db10bec0310b1e2c3185620eaf66c3c4c0edf330a"
+  },
+  "note": "Dec 20 daily run (scores as of Dec 19), the fixed baseline for the Dec 2026 detection-quality work. Replaying inputs/ with generic_terms and level_scoring off and confirm_by: sources reproduces original/ (same 86 series and 6 board terms; z within 0.004 on 2 Bluesky series). Never edit these files."
+}

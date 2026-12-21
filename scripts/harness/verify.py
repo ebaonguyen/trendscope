@@ -10,7 +10,8 @@ Tiers (each reuses the project's own commands):
   data      python -m trendscope.datacheck            (raw schemas, nulls, duplicates, timestamps, gaps, marts)
   pipeline  dbt build on the real warehouse ; Dagster definitions load
   e2e       the CI end-to-end run on synthetic data in /tmp (seed_demo -> dbt -> transform_and_score)
-  regress   production backtest at --ref vs the working tree, same days and warehouse; reports metric deltas
+  regress   production backtest at --ref vs the working tree, same days and warehouse; reports metric deltas;
+            then the frozen Dec 20 baseline (experiments/baselines/): intact, reproducible, compared
 
 Auto picks: any .py -> quick; ingest/storage/dbt -> data + pipeline; scoring code or config/ -> regress.
 Docs-only changes need nothing. Writes .cache/harness/last_verify.json (read by the Stop hook).
@@ -153,7 +154,11 @@ def tier_regress(ref: str) -> list[dict]:
     rows += [f"           added: {sorted(added)[:15]}", f"         dropped: {sorted(dropped)[:15]}"]
     same = not added and not dropped and len(new_flags) == len(ref_flags)
     return [{"step": f"regress vs {ref}", "result": "pass" if same else "changed", "seconds": round(time.time() - t, 1),
-             "tail": f"{start}..{end}\n" + "\n".join(rows), "ref_metrics": ref_m, "new_metrics": new_m}]
+             "tail": f"{start}..{end}\n" + "\n".join(rows), "ref_metrics": ref_m, "new_metrics": new_m},
+            # The frozen Dec 20 run: intact, reproducible with the old settings, and today's scoring against it.
+            step("frozen baseline tests", "pytest -q -p no:cacheprovider tests/test_baseline.py",
+                 env={"TRENDSCOPE_SLOW_TESTS": "1"}),
+            step("frozen baseline report", "python -m trendscope.ml.baseline")]
 
 
 def record(results: list[dict], files: list[str], tiers: list[str], task: str | None) -> dict:

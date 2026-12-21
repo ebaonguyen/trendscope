@@ -74,6 +74,21 @@ backtest from `origin/main` (in a temporary worktree) and the working tree on th
 warehouse, then prints metric deltas and added/dropped terms. Result `changed` is evidence for a human,
 not a pass/fail.
 
+## Frozen baselines (`experiments/baselines/`)
+
+The daily data keeps growing and some sources backfill, so "replay Dec 19" can drift. A frozen baseline pins
+one run: its scoring inputs (`inputs/`: signals as the run saw them, Wikipedia top-1000 rows, the week's HN
+posts) and the marts it wrote (`original/`, from its commit), with sha256 hashes in `manifest.json`.
+
+- `2026-12-20` is the reference for the Dec 2026 detection-quality work (scores as of Dec 19). Replaying it
+  with the old settings reproduces the original board and scores (`tests/test_baseline.py`).
+- `python -m trendscope.ml.baseline` compares production scoring now with that run: board size, brand-new,
+  rejected generic terms, confirmations, score and Wikipedia z distributions, terms that entered or left.
+  `verify.py --tier regress` runs it plus the slow baseline tests.
+- One day is a case study, not a measure of precision: use it to show a known failure is fixed and nothing
+  else moved, and the range replay + labels for precision. Never edit a baseline; freeze a new one
+  (`--freeze --as-of D --ref COMMIT --name RUNDATE`).
+
 ## MLflow
 
 Daily pipeline runs log to `data/mlflow.db` (committed, experiment per pipeline). Experiments log only with

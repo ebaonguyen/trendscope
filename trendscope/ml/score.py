@@ -163,10 +163,16 @@ def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
 
 
 def wiki_breakouts(as_of: date | None = None, top_k: int = 30) -> pd.DataFrame:
-    cfg = detection()
-    as_of = as_of or default_as_of()
     top = _read("select signal_date as date, source, category, term, value from fct_wiki_top_daily")
-    top["date"] = pd.to_datetime(top["date"]).dt.date
+    scored = score_wiki_top(top, as_of or default_as_of(), detection(), top_k)
+    storage.write_mart("wiki_breakouts", scored)
+    return scored
+
+
+def score_wiki_top(top: pd.DataFrame, as_of: date, cfg: dict, top_k: int | None = 30) -> pd.DataFrame:
+    """Score Wikipedia's daily top-1000 lists (fct_wiki_top_daily rows). Pure, so baselines can replay it."""
+    top = top.assign(date=pd.to_datetime(top["date"]).dt.date)
+    top = top[top["date"] <= as_of]
     level = _level_args(cfg)
     if level:  # missing from the top 1000 = below that day's cutoff, not 0 (see scoring.fill_censored)
         first = top.groupby("term")["date"].min()
@@ -180,9 +186,7 @@ def wiki_breakouts(as_of: date | None = None, top_k: int = 30) -> pd.DataFrame:
         parts = scoring._emergence_parts(scored)
         scored[parts.columns] = parts
         scored = scored.sort_values("emergence_score", ascending=False)
-    scored = scored.head(top_k)
-    storage.write_mart("wiki_breakouts", scored)
-    return scored
+    return scored if top_k is None else scored.head(top_k)
 
 
 def youtube_top_shorts(top_k: int = 30) -> pd.DataFrame:
