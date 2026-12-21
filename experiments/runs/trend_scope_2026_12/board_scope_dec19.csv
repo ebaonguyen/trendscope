@@ -1,0 +1,7 @@
+topic,scope,confidence,platforms,reasons
+skydive,emerging_unconfirmed,low,['hackernews'],"['independent activity on one external platform only (hackernews)', 'everyday name: posts using the same words are not counted as confirmation', ""on today's main leaderboard""]"
+freeze dried candy,cross_platform,low,"['gdelt', 'google_search']","['independent activity on 2 external platform(s): gdelt, google_search', 'everyday name: posts using the same words are not counted as confirmation', ""on today's main leaderboard""]"
+archive,emerging_unconfirmed,low,['hackernews'],"['independent activity on one external platform only (hackernews)', 'shared outside Roblox only as Roblox content (bluesky)', 'everyday name: posts using the same words are not counted as confirmation', ""on today's main leaderboard""]"
+internet friends,emerging_unconfirmed,low,['hackernews'],"['independent activity on one external platform only (hackernews)', 'everyday name: posts using the same words are not counted as confirmation', ""on today's main leaderboard""]"
+muse,emerging_unconfirmed,low,['hackernews'],"['independent activity on one external platform only (hackernews)', 'everyday name: posts using the same words are not counted as confirmation', ""on today's main leaderboard""]"
+stanley cup tumbler,emerging_unconfirmed,low,['google_search'],"['independent activity on one external platform only (google_search)', ""on today's main leaderboard""]"

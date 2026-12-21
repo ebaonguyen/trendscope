@@ -96,6 +96,12 @@ No cap is applied: the bound comes from the floors (|z| ≤ ln(ratio) / 0.10).
 - **format** `chain_post` when ≥ 50% of the term's recent social authors came from chain posts (same first line from 5+ Bluesky accounts), else `post`.
 - **evidence**: `demand` when any source is in `DEMAND_SOURCES` (search, reading, playing, listening, non-buzz charts) or `gt_confirmed`; `buzz only` when only social/buzz sources; `demand + buzz` when both. `BUZZ_CHART_SOURCES` in `trendscope/config.py`.
 
+## Trend scope (after the board)
+
+`ml/scope.py` labels topics Roblox-native, adopted by Roblox, cross-platform, emerging or uncertain, and scores
+Roblox momentum, cultural momentum and Roblox adoption. It reads the board and `trend_scores` and changes neither;
+formulas and rules are in [trend-scope.md](trend-scope.md).
+
 ## Known weaknesses (research backlog)
 
 From the scoring audit (Dec 18, replay of main c496d93 on Nov 24 – Dec 16). Status says whether it was

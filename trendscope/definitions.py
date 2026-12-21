@@ -29,7 +29,7 @@ from .ingest import (
     wikipedia,
     youtube,
 )
-from .ml import score, shorts_terms, visuals
+from .ml import scope, score, shorts_terms, visuals
 
 dbt_project = DbtProject(project_dir=DBT_DIR, profiles_dir=DBT_DIR)
 dbt_project.prepare_if_dev()  # `dagster dev` re-parses the dbt project on reload
@@ -286,6 +286,19 @@ def term_visuals(context) -> pd.DataFrame:
     return df
 
 
+@dg.asset(deps=[leaderboard, "stg_roblox_games", "stg_posts", "stg_wiki_top"], group_name="ml", compute_kind="python",
+          description="Trend scope: Roblox-native, adopted by Roblox, cross-platform, emerging or uncertain, with "
+                      "Roblox momentum, cultural momentum and Roblox adoption (ml/scope.py). Never changes the leaderboard.")
+def trend_scope(context) -> pd.DataFrame:
+    as_of = score.default_as_of()
+    marts = scope.run(scope.load_inputs(as_of), as_of)
+    scope.write(marts)
+    df = marts["trend_scope"]
+    context.add_output_metadata({"topics": len(df), **({f"n_{k}": int(v) for k, v in df["scope"].value_counts().items()}
+                                                        if len(df) else {})})
+    return df
+
+
 @dg.asset_check(asset=leaderboard, description="The pipeline should surface at least a few emerging terms.")
 def leaderboard_not_empty(leaderboard: pd.DataFrame) -> dg.AssetCheckResult:
     return dg.AssetCheckResult(passed=len(leaderboard) >= 5, metadata={"terms": len(leaderboard)})
@@ -309,7 +322,7 @@ defs = dg.Definitions(
     assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
             imgflip_templates, mastodon_tags, wiki_pageviews, wiki_top, gtrends, gdelt_news,
             dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, youtube_rising_terms, source_counts, games_now, games_rising,
-            memes_now, media_charts, charts_now, term_visuals],
+            memes_now, media_charts, charts_now, term_visuals, trend_scope],
     asset_checks=[leaderboard_not_empty],
     jobs=[daily_job, ingest_job, transform_job, score_job],
     # Active when the Dagster daemon is running (e.g. `docker compose up`).

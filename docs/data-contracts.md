@@ -12,6 +12,8 @@ README's "Set up the API keys"; what each source watches is in `config/sources.y
   ([0001](decisions/0001-git-parquet-storage.md)).
 - `_schema.parquet`: an empty file with the current columns, so dbt can read a dataset before it lands rows
   (`ensure_schemas`). dbt reads every file with `union_by_name`, so a column added later is null in older files.
+- **Roblox fields:** `roblox_games` gained `creator_id`, `creator_name`, `creator_type`, `genre` and `description`
+  (first 500 characters) on Dec 21 2026 for trend scope; they're null in older files.
 - **Provenance:** every row keeps its own `source`, a `fetched_at` (snapshot sources) or `created_at` (posts),
   and the URL where there is one. Timestamps are UTC (`timestamp[us, tz=UTC]`).
 - **Grain inside one run file** (checked by `python -m trendscope.datacheck`): posts by `id`; YouTube stats/meta

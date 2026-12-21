@@ -1,0 +1,31 @@
+# Task contract. Fill it in BEFORE substantial work; scripts/harness/task.py new creates it.
+# Success is what's written here. Changing goal, completion_criteria or prohibited needs the human's OK:
+# record that in state.json decisions (task.py log --decision).
+task_id: roblox-scope
+kind: feature            # feature | experiment | audit | source | debug | small
+created: 2026-12-21
+goal: >
+  Classify trends by platform scope (Roblox-native vs cross-platform), with Roblox/Cultural momentum and Roblox adoption scores, in a new mart and dashboard page
+background: >
+  Why now; links to the issue, audit section or earlier task.
+inputs:               # files, datasets, specs this task reads
+  - ""
+expected_outputs:     # concrete artifacts: files, report path, experiment run dir, PR
+  - ""
+allowed_changes:      # paths/globs this task may edit
+  - ""
+prohibited_changes:   # defaults below; add more, remove only with approval
+  - trendscope/ml/scoring.py, score.py, quality.py and config/sources.yaml detection (production scoring)
+  - data/raw/** (append-only landing zone, written only by collectors)
+  - secrets (.env, workflow secrets)
+verification:         # commands that must pass; scripts/harness/verify.py picks tiers from the diff
+  - python scripts/harness/verify.py --task roblox-scope
+completion_criteria:  # checkable statements; each must be shown true in notes.md with evidence
+  - ""
+approval_required:    # stop and ask a human before these
+  - production scoring or detection config changes
+  - new data sources, new dependencies, paid services, AI calls in the daily pipeline
+  - git commit / push / merge, deleting data
+budget:
+  max_attempts_per_failure: 2   # same failure twice -> stop, log it, escalate
+  max_backtest_runs: 6          # each uncached run is ~3 min
