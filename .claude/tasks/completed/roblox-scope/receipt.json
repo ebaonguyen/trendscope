@@ -1,0 +1,52 @@
+{
+ "task_id": "roblox-scope",
+ "kind": "feature",
+ "closed": "2026-12-21T20:25:11+00:00",
+ "base_commit": "9a5b040",
+ "agents_used": [
+  "primary"
+ ],
+ "files_changed": [
+  "CLAUDE.md",
+  "README.md",
+  "app/scope_page.py",
+  "app/streamlit_app.py",
+  "config/sources.yaml",
+  "data/marts/trend_scope.parquet",
+  "data/marts/trend_scope_daily.parquet",
+  "data/marts/trend_scope_history.parquet",
+  "data/marts/trend_scope_platforms.parquet",
+  "data/raw/roblox_games/_schema.parquet",
+  "dbt/models/sources.yml",
+  "dbt/models/staging/stg_roblox_games.sql",
+  "docs/data-contracts.md",
+  "docs/scoring-methodology.md",
+  "docs/trend-scope.md",
+  "experiments/runs/trend_scope_2026_12/board_scope_dec19.csv",
+  "experiments/runs/trend_scope_2026_12/evaluate.py",
+  "experiments/runs/trend_scope_2026_12/metrics.json",
+  "experiments/runs/trend_scope_2026_12/naive_vs_guarded_dec19.csv",
+  "experiments/runs/trend_scope_2026_12/report.md",
+  "experiments/runs/trend_scope_2026_12/topics_dec19.csv",
+  "experiments/runs/trend_scope_2026_12/transitions_dec19_dec20.csv",
+  "tests/test_games.py",
+  "tests/test_scope.py",
+  "trendscope/definitions.py",
+  "trendscope/ingest/roblox.py",
+  "trendscope/ml/scope.py",
+  "trendscope/storage.py"
+ ],
+ "tests_passed": null,
+ "tests_failed": null,
+ "verification": "not run",
+ "unverified_reason": "regress CHANGED (PR 23 deltas); datacheck pre-existing crash",
+ "backtest_completed": false,
+ "experiments": [],
+ "retries": 0,
+ "decisions": [],
+ "unresolved_issues": [],
+ "human_approval_required": true,
+ "artifacts": [
+  ".claude/tasks/completed/roblox-scope/notes.md"
+ ]
+}

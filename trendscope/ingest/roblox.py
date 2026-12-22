@@ -7,7 +7,8 @@ so the parser only relies on universeId / name / playerCount and skips anything 
 
 To measure growth (not just size), every experience seen on a chart in the last `watch_days` keeps
 being tracked after it drops off, and all of them get exact numbers from the public games API
-(games.roblox.com/v1/games): live players, total visits, favorites and the date it was created.
+(games.roblox.com/v1/games): live players, total visits, favorites, the date it was created, its creator
+(user or group id, so copycats from one developer count once) and the start of its description.
 Breakout Roblox games ("Grow a Garden", "Steal a Brainrot") often drive meme formats.
 """
 from __future__ import annotations
@@ -29,6 +30,7 @@ DEFAULT_SORTS = ["top-playing-now", "top-trending", "up-and-coming"]
 # Charts found on the home page whose id contains one of these are also read (sort ids change now and then).
 DISCOVER = ("trending", "up-and-coming", "rising", "new", "popular")
 BATCH = 50  # universe ids per games API call
+DESCRIPTION_CHARS = 500  # enough for the phrases; descriptions are often long keyword lists
 
 
 def _cfg() -> dict:
@@ -100,6 +102,13 @@ def ingest() -> pd.DataFrame:
         row["visits"] = d.get("visits")
         row["favorites"] = d.get("favoritedCount")
         row["created"] = pd.to_datetime(d.get("created"), utc=True, errors="coerce")
+        # For trend scope (ml/scope.py): who made it (copycats from one developer are one adopter) and what it says.
+        creator = d.get("creator") if isinstance(d.get("creator"), dict) else {}
+        row["creator_id"] = creator.get("id")
+        row["creator_name"] = creator.get("name")
+        row["creator_type"] = creator.get("type")
+        row["genre"] = d.get("genre")
+        row["description"] = (d.get("description") or "")[:DESCRIPTION_CHARS] or None
     rows = [r for r in best.values() if r["players"] is not None]
     log.info("roblox: %d games from %d charts, %d watched, %d with details",
              len(rows), sum(bool(v) for v in charts.values()), len(watch), len(details))

@@ -1,0 +1,21 @@
+{
+ "task_id": "roblox-scope",
+ "kind": "feature",
+ "goal": "Classify trends by platform scope (Roblox-native vs cross-platform), with Roblox/Cultural momentum and Roblox adoption scores, in a new mart and dashboard page",
+ "created": "2026-12-21T11:54:44+00:00",
+ "base_commit": "9a5b040",
+ "phase": "done",
+ "status": "completed",
+ "assigned_agent": "primary",
+ "retries": 0,
+ "next_action": null,
+ "decisions": [],
+ "failures": [],
+ "outstanding_issues": [],
+ "experiments": [],
+ "agents_used": [],
+ "artifacts": [],
+ "files_modified": [],
+ "verification": [],
+ "updated": "2026-12-21T20:25:11+00:00"
+}

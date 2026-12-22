@@ -64,7 +64,10 @@ SCHEMAS: dict[str, pa.Schema] = {
     "roblox_games": pa.schema([("date", pa.date32()), ("fetched_at", pa.timestamp("us", tz="UTC")),
                                ("universe_id", pa.int64()), ("name", pa.string()), ("players", pa.int64()),
                                ("chart", pa.string()), ("rank", pa.int64()), ("visits", pa.int64()),
-                               ("favorites", pa.int64()), ("created", pa.timestamp("us", tz="UTC"))]),
+                               ("favorites", pa.int64()), ("created", pa.timestamp("us", tz="UTC")),
+                               # added Dec 2026 for trend scope; null in older files
+                               ("creator_id", pa.int64()), ("creator_name", pa.string()),
+                               ("creator_type", pa.string()), ("genre", pa.string()), ("description", pa.string())]),
     "wiki_pageviews": pa.schema(_SIGNAL),
     "wiki_top": pa.schema([("date", pa.date32()), ("article", pa.string()),
                            ("views", pa.int64()), ("rank", pa.int64())]),

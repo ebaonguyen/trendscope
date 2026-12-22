@@ -16,9 +16,10 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # Streamlit only reloads changed modules inside app/, so after a deploy the server
 # can keep an old trendscope package in memory (ImportError on new names). Drop it.
-for _name in [m for m in sys.modules if m in ("trendscope", "glance") or m.startswith("trendscope.")]:
+for _name in [m for m in sys.modules if m in ("trendscope", "glance", "scope_page") or m.startswith("trendscope.")]:
     del sys.modules[_name]
 import glance  # noqa: E402  (app/glance.py: the picture cards)
+import scope_page  # noqa: E402  (app/scope_page.py: Roblox-native vs cross-platform)
 
 from trendscope import review  # noqa: E402
 from trendscope.config import CHART_SOURCES, MARTS_DIR  # noqa: E402
@@ -69,6 +70,8 @@ charts_today, media_movers = load("charts_now"), load("media_movers")
 wiki_scores, health = load("trend_scores"), load("source_health")
 visuals = load("term_visuals")
 rejected, rejected_hist = load("rejected_terms"), load("rejected_history")
+scope, scope_platforms = load("trend_scope"), load("trend_scope_platforms")
+scope_daily, scope_history = load("trend_scope_daily"), load("trend_scope_history")
 if "rejected_reason" in wiki_scores:  # rejected candidates stay in trend_scores for review, not for charts
     wiki_scores = wiki_scores[wiki_scores["rejected_reason"].isna()]
 
@@ -321,6 +324,10 @@ def page_trends():
                     m3.metric("Sources", len(r["sources"]))
                     if isinstance(r.get("related"), str) and r["related"]:
                         st.caption(f"Related: {r['related']}")
+                    _sc = scope_page.board_scope(scope, term)
+                    if _sc is not None:
+                        st.caption(f"Scope: {scope_page.scope_label(_sc['scope'])} (confidence {_sc['confidence']}). "
+                                   + " · ".join(scope_page._list(_sc["reasons"])[:1]))
                     # Grouped topics drop the per-term columns: explain the topic's best board term.
                     _ex = board[board["term"] == term]
                     if _ex.empty and "topic" in board:
@@ -497,6 +504,8 @@ PAGES = [st.Page(page_trends, title="Trends", icon=":material/local_fire_departm
          st.Page(page_platforms, url_path="platforms", title="Platforms", icon=":material/smart_display:"),
          st.Page(page_insights, url_path="insights", title="Insights", icon=":material/scatter_plot:"),
          st.Page(page_watchlist, url_path="watchlist", title="Watchlist", icon=":material/visibility:"),
+         st.Page(lambda: scope_page.page(scope, scope_platforms, scope_daily, scope_history), url_path="scope",
+                 title="Roblox & scope", icon=":material/hub:"),
          st.Page(page_data, url_path="data", title="Data & review", icon=":material/database:")]
 pg = st.navigation(PAGES, position="top")
 # Widgets that aren't drawn on a page lose their value; re-assigning keeps choices across pages.

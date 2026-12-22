@@ -1,0 +1,105 @@
+{
+  "2026-12-19/guarded": {
+    "topics": 342,
+    "by_scope": {
+      "roblox_native": 267,
+      "emerging_unconfirmed": 70,
+      "broader_trend_adopted_by_roblox": 4,
+      "cross_platform": 1
+    },
+    "by_kind_scope": {
+      "board/cross_platform": 1,
+      "board/emerging_unconfirmed": 5,
+      "format/emerging_unconfirmed": 21,
+      "format/roblox_native": 15,
+      "game/emerging_unconfirmed": 43,
+      "game/roblox_native": 217,
+      "topic/broader_trend_adopted_by_roblox": 4,
+      "topic/emerging_unconfirmed": 1,
+      "topic/roblox_native": 35
+    },
+    "roblox_native": 267,
+    "broader_cultural": 5,
+    "independent_cross_platform_evidence": 5,
+    "roblox_topics_labelled_cross": 4,
+    "generic_name_topics": 220,
+    "generic_name_labelled_cross": 0
+  },
+  "2026-12-19/naive": {
+    "topics": 366,
+    "by_scope": {
+      "roblox_native": 218,
+      "emerging_unconfirmed": 79,
+      "broader_trend_adopted_by_roblox": 59,
+      "cross_platform": 10
+    },
+    "by_kind_scope": {
+      "board/cross_platform": 3,
+      "board/emerging_unconfirmed": 3,
+      "format/emerging_unconfirmed": 21,
+      "format/roblox_native": 15,
+      "game/cross_platform": 7,
+      "game/emerging_unconfirmed": 51,
+      "game/roblox_native": 202,
+      "topic/broader_trend_adopted_by_roblox": 59,
+      "topic/emerging_unconfirmed": 4,
+      "topic/roblox_native": 1
+    },
+    "roblox_native": 218,
+    "broader_cultural": 69,
+    "independent_cross_platform_evidence": 69,
+    "roblox_topics_labelled_cross": 66,
+    "generic_name_topics": 14,
+    "generic_name_labelled_cross": 0
+  },
+  "2026-12-20/guarded": {
+    "topics": 349,
+    "by_scope": {
+      "roblox_native": 283,
+      "emerging_unconfirmed": 61,
+      "broader_trend_adopted_by_roblox": 5
+    },
+    "by_kind_scope": {
+      "format/emerging_unconfirmed": 19,
+      "format/roblox_native": 17,
+      "game/emerging_unconfirmed": 41,
+      "game/roblox_native": 229,
+      "topic/broader_trend_adopted_by_roblox": 5,
+      "topic/emerging_unconfirmed": 1,
+      "topic/roblox_native": 37
+    },
+    "roblox_native": 283,
+    "broader_cultural": 5,
+    "independent_cross_platform_evidence": 5,
+    "roblox_topics_labelled_cross": 5,
+    "generic_name_topics": 226,
+    "generic_name_labelled_cross": 0
+  },
+  "2026-12-20/naive": {
+    "topics": 374,
+    "by_scope": {
+      "roblox_native": 228,
+      "emerging_unconfirmed": 76,
+      "broader_trend_adopted_by_roblox": 63,
+      "cross_platform": 7
+    },
+    "by_kind_scope": {
+      "format/emerging_unconfirmed": 19,
+      "format/roblox_native": 17,
+      "game/cross_platform": 7,
+      "game/emerging_unconfirmed": 53,
+      "game/roblox_native": 210,
+      "topic/broader_trend_adopted_by_roblox": 63,
+      "topic/emerging_unconfirmed": 4,
+      "topic/roblox_native": 1
+    },
+    "roblox_native": 228,
+    "broader_cultural": 70,
+    "independent_cross_platform_evidence": 70,
+    "roblox_topics_labelled_cross": 70,
+    "generic_name_topics": 14,
+    "generic_name_labelled_cross": 0
+  },
+  "naive_cross_that_guarded_rejects": 42,
+  "transitions_dec19_to_dec20": 13
+}

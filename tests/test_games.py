@@ -1,3 +1,5 @@
+import pandas as pd
+
 from trendscope.ingest import steam, twitch
 
 
@@ -86,7 +88,9 @@ def test_roblox_merges_charts_watchlist_and_details(monkeypatch):
                                "name": "Chart Name", "playerCount": 100}]}
         assert set(params["universeIds"].split(",")) == {"1", "2", "3"}
         return {"data": [{"id": 1, "name": "[UPD] Rob Run", "playing": 150, "visits": 10, "favoritedCount": 2,
-                          "created": "2026-11-20T00:00:00Z"},
+                          "created": "2026-11-20T00:00:00Z", "genre": "All",
+                          "creator": {"id": 77, "name": "Rob Studio", "type": "Group"},
+                          "description": "Run from Rob! " + "x" * 900},
                          {"id": 3, "name": "Old Game", "playing": 700, "visits": 99}]}
 
     monkeypatch.setattr(roblox, "get_json", fake_get_json)
@@ -95,6 +99,9 @@ def test_roblox_merges_charts_watchlist_and_details(monkeypatch):
     assert df.loc[1, "players"] == 150 and df.loc[1, "name"] == "[UPD] Rob Run" and df.loc[1, "chart"] == "top-trending"
     assert df.loc[2, "chart"] == "up-and-coming" and df.loc[2, "players"] == 100    # discovered sort, no details
     assert df.loc[3, "chart"] == "watchlist" and df.loc[3, "players"] == 700
+    assert df.loc[1, "creator_id"] == 77 and df.loc[1, "creator_type"] == "Group" and df.loc[1, "genre"] == "All"
+    assert df.loc[1, "description"].startswith("Run from Rob!") and len(df.loc[1, "description"]) == 500
+    assert pd.isna(df.loc[3, "creator_id"]) and pd.isna(df.loc[3, "description"])  # no creator in the payload
 
 
 def test_rank_rising_prefers_growth_over_size():

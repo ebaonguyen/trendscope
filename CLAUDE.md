@@ -9,7 +9,8 @@ The README's "How it works" table is the architecture overview; read it once per
 `trendscope/ingest/` one module per source · `trendscope/storage.py` raw schemas · `dbt/models/` staging →
 intermediate → `fct_term_signals` · `trendscope/ml/scoring.py` per-series metrics + leaderboard ·
 `trendscope/ml/score.py` orchestration, marts, MLflow · `trendscope/ml/backtest.py` replay ·
-`trendscope/ml/experiment.py` variants vs production · `app/` dashboard · `config/sources.yaml` what to watch +
+`trendscope/ml/experiment.py` variants vs production · `trendscope/ml/scope.py` Roblox-native vs cross-platform
+(after the leaderboard, never changes it; [docs/trend-scope.md](docs/trend-scope.md)) · `app/` dashboard · `config/sources.yaml` what to watch +
 detection settings · `data/review/leaderboard_review.csv` hand labels (owner edits it; don't rewrite it).
 
 ## Commands

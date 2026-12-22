@@ -235,3 +235,47 @@ detection:
     enabled: true
     sources: [wikipedia]
     min_log_spread: 0.10
+
+# Trend scope (trendscope/ml/scope.py): is a topic Roblox-native, a broader trend Roblox adopted, or cross-platform?
+# Runs after the leaderboard and never changes it: it writes the trend_scope marts the "Roblox & scope" page reads.
+# Every threshold is here so it can be tuned without code changes; docs/trend-scope.md explains each rule.
+scope:
+  window_days: 28             # external posts and Roblox snapshots looked at
+  recent_days: 3              # "now" for growth (same as detection.recent_days)
+  # Roblox side
+  game_min_players: 1000      # a game is a topic of its own (kind "game") at this many live players
+  native_min_independent: 2   # independent adopters (creators, or title clusters when the creator is unknown)
+  native_min_players: 5000    # ... or this many players across the topic's games
+  copycat_similarity: 0.85    # titles this similar (difflib ratio, format and genre words removed) count as one adopter
+  new_game_days: 60           # a game created this recently counts toward novelty
+  # External side
+  min_independent_authors: 3  # distinct accounts, outside a Roblox context, for a post platform to count as evidence
+  cross_min_families: 2       # independent external platforms needed for cross_platform / broader_trend_adopted_by_roblox
+  single_word_max_zipf: 2.5   # a one-word topic must be rarer than this in everyday English (Zipf 2.5 = 0.3 per
+                              # million words) for its posts to count: "huss" 2.3 yes, "brookhaven" 2.7 no
+  phrase_common_zipf: 3.5     # a phrase whose every content word is at least this common is ambiguous too
+                              # (unless an encyclopedia/media list names it: "attack on titan" on AniList)
+  meaning_top_terms: 40       # same meaning: the 40 words most often found with the topic on each platform...
+  meaning_min_overlap: 0.15   # ... a post platform where under 15% of posts use another platform's (or the Roblox
+                              # side's) top words is another meaning ("jujutsu" the git tool vs the anime)
+  order_min_days: 7           # "Roblox first" needs a 7+ day gap and 14+ days of external history before the game
+  # Posts with one of these words are about Roblox (YouTube searches "roblox meme"): they show Roblox content
+  # travelling, not independent interest. Titles of tracked Roblox games count as Roblox context too.
+  roblox_markers: [roblox, rblx, robux, roblox's, robloxian, robloxshorts, robloxedit, robloxanimation, robloxmemes]
+  # Game-title templates: a format, not a cultural topic ("Steal a Brainrot" = format "steal a ..." + subject "brainrot").
+  format_verbs: [steal, grow, build, raise, be, become, feed, flood, clean, chop, throw, drill, destroy, catch, sell,
+                 hatch, merge, dig, escape, survive, slap, roll, fish, find, hide, run, train, punch, mine, collect,
+                 craft, make, drive, fly, protect, defend, rob, sniper]
+  format_suffixes: [simulator, tycoon, rng, obby, tower defense, battlegrounds, rp, roleplay, legends, simulator x,
+                    evolution, clicker, incremental, idle, defense, survival, sandbox, wars]
+  # Genre and boilerplate words: never a topic on their own (ragdoll physics, anime-themed, horror, obby, ...).
+  genre_words: [simulator, tycoon, obby, rp, roleplay, rng, tower, defense, battlegrounds, battleground, legends,
+                horror, anime, ragdoll, escape, survival, survive, sandbox, evolution, clicker, idle, incremental,
+                wars, war, battles, battle, parkour, story, chapter, update, upd, beta, alpha, release, early, access,
+                multiplayer, pvp, fps, game, games, roblox, event, christmas, xmas, winter, winterfest, advent, santa,
+                halloween, new, season, part, weekend, release, realistic, real, physics, crash, simple, mode, duels,
+                hub, life, city, world, island, house, home, family, school, the, a, an, of, and, or, but, in, on,
+                to, for, with, your, my, be, x, 2x, plus, ultimate, super, mega, hyper, classic, original, edition,
+                tag, hide, seek, tycoon, factory, gun, guns, sword, swords, pets, pet,
+                voxel, pixel, retro, lowpoly, 8bit]  # art styles: "Voxel Wars" isn't about a "voxel" trend
+  max_topics: 400             # topics kept per run, most active first
