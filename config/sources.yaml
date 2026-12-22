@@ -210,3 +210,28 @@ detection:
     # samples from passing on a couple of posts. Backtest (Nov 24 - Dec 16): flags that held
     # their rise a week later 29% -> 36%; it dropped generic words (postgres, cli, coding, pdf).
     min_g2: 10.83
+    # Cross-source confirmation. A qualifying series with z > confirm_min_zscore confirms its term.
+    # families: independent source families count once (YouTube posts + YouTube views are the same
+    # videos; Bluesky trending is computed from Bluesky posts). sources: the old distinct-source count.
+    confirm_by: families    # experiment detection_quality_2026_12: no board change today
+    confirm_min_zscore: 2.0
+
+  # Single dictionary words from single-category text sources (Hacker News) need context to count:
+  # rejected unless written as a name (capitalized mid-title) or concentrated on one story.
+  # Rejections keep their rows in trend_scores and the rejected_terms mart, with a reason.
+  generic_terms:          # experiment detection_quality_2026_12: dropped archive, browser, cyber,
+    enabled: true         # vulnerability and crypto (labelled real); none of the 4 judged held
+    sources: [hackernews]
+    min_zipf: 3.5           # only words at least this common are checked ("archive" 4.0; "skydive" 2.6 isn't)
+    min_name_share: 0.6     # ... kept if capitalized in 60%+ of sentence-case mentions (3+ mentions)
+    min_observations: 3
+    min_story_share: 0.6    # ... or if 60%+ of its posts share one of its top co-terms
+    story_lift: 5.0         # a co-term must be 5x more common in the word's posts than overall
+
+  # Pageview-like sources: robust z on log views (median / MAD, floored at 10% noise and Poisson noise)
+  # instead of (now - before) / std, which exploded on near-zero baselines. Also used for the
+  # Wikipedia top-1000 breakouts, where a day missing from the list is filled with that day's cutoff.
+  level_scoring:          # experiment detection_quality_2026_12: same board terms; breakout z max 178,163 -> 26
+    enabled: true
+    sources: [wikipedia]
+    min_log_spread: 0.10

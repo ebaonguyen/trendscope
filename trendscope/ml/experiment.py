@@ -37,7 +37,7 @@ from . import backtest, score, scoring
 RUNS_DIR = REPO_DIR / "experiments" / "runs"
 CACHE_DIR = Path(os.environ.get("TRENDSCOPE_CACHE", ROOT / ".cache")) / "experiments"
 # Config keys that change compute_scores' output. Everything else (leaderboard gates, top_k) is applied after.
-SCORE_KEYS = ("recent_days", "baseline_days", "min_recent_docs", "source_overrides")
+SCORE_KEYS = ("recent_days", "baseline_days", "min_recent_docs", "source_overrides", "generic_terms", "level_scoring")
 # Code that decides the scores; a change to any of these invalidates the cache.
 SCORE_CODE = ("ml/scoring.py", "ml/score.py", "ml/quality.py", "features.py")
 SPIKE_SHARE = 2 / 3  # a flag whose largest recent day carries over this share of the window is a spike
@@ -76,7 +76,7 @@ def _code_fingerprint() -> str:
     h = hashlib.sha256()
     for rel in SCORE_CODE:
         h.update((REPO_DIR / "trendscope" / rel).read_bytes())
-    for rel in ("blocklist.txt", "phrases.txt"):  # quality filters read these
+    for rel in ("blocklist.txt", "phrases.txt", "sources.yaml"):  # quality filters read these (seed terms too)
         p = ROOT / "config" / rel
         h.update(p.read_bytes() if p.exists() else b"")
     return h.hexdigest()[:16]
@@ -115,6 +115,7 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, tra
     key_base = (f"{data_key or _fingerprint(sig)}-{_fetches_key(fetches)}-{_code_fingerprint()}-"
                 f"{hashlib.sha256(score_cfg.encode()).hexdigest()[:12]}")
     rows = []
+    posts = None
     for as_of in days:
         path = CACHE_DIR / key_base / f"{as_of}.parquet"
         known = None
@@ -122,7 +123,9 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, tra
             scores = pd.read_parquet(path)
         else:
             known = backtest._known_on(sig, as_of, fetches)
-            scores, _ = score.compute_scores(known, as_of, cfg)
+            if posts is None and (cfg.get("generic_terms") or {}).get("enabled"):
+                posts = score.filter_posts(cfg, min(days) - timedelta(days=cfg["recent_days"]))
+            scores, _ = score.compute_scores(known, as_of, cfg, posts)
             if cache and not scores.empty:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 scores.to_parquet(path, index=False)

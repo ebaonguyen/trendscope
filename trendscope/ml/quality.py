@@ -17,16 +17,24 @@ Applied to all categories and sources (Reddit, Bluesky, YouTube, HN, Wikipedia, 
 Phrases in config/phrases.txt (catchphrases like "in this town" or "6 7") skip filters 2-4,
 since they're made of stopwords, numbers or everyday words on purpose. They still need to
 pass the specificity and support checks.
+
+After scoring, `flag_generic_terms` checks single dictionary words from single-category text sources
+(Hacker News by default, `detection.generic_terms` in config) against the posts behind them: a word
+used neither as a name nor about one story gets a `rejected_reason` and can't reach the leaderboard.
+The rows stay in trend_scores (and the rejected_terms mart) so every rejection can be reviewed.
 """
 from __future__ import annotations
 
+import re
+from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
 
+import numpy as np
 import pandas as pd
 
 from ..config import ROOT, categories
-from ..features import allowlist
+from ..features import STOP, allowlist, extract_terms
 
 QUERY_SOURCES = {"bluesky", "youtube", "youtube_views"}
 MIN_HISTORY_DAYS = 10
@@ -137,3 +145,114 @@ def clean_signals(sig: pd.DataFrame, as_of: date, recent_days: int) -> tuple[pd.
              | (sig["docs"].notna() & term.isin(common)))
     sig = sig[term.isin(allowlist()) | ~noise]
     return category_specific(sig, as_of, recent_days), status
+
+
+# ---------- generic dictionary words (post-scoring, needs the posts) ----------
+
+GENERIC_DEFAULTS = {"sources": ["hackernews"], "min_zipf": 3.5, "min_name_share": 0.6, "min_story_share": 0.6,
+                    "min_observations": 3, "story_lift": 5.0}
+_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'+&.-]*")
+
+
+@lru_cache
+def watchlist_terms() -> frozenset[str]:
+    """Seed terms from config/sources.yaml (Google Trends, Wikipedia, GDELT lists): never rejected as generic."""
+    out = set()
+    for cfg in categories().values():
+        for k in ("google_trends", "wikipedia", "gdelt"):
+            out.update(str(t).replace("_", " ").lower() for t in cfg.get(k, []) or [])
+    return frozenset(out)
+
+
+def zipf(term: str) -> float:
+    try:
+        from wordfreq import zipf_frequency
+    except ImportError:
+        return 0.0
+    return zipf_frequency(term, "en")
+
+
+def _forms(word: str) -> set[str]:
+    return {word, _singular(word), word + "s", word + "es"}
+
+
+def name_share(texts: list[str], word: str) -> tuple[float, int]:
+    """Share of the word's mentions written capitalized mid-title, in sentence-case titles only.
+
+    Title Case headlines capitalize everything, so they're skipped; in "Muse is starting to roll out to
+    Meta's smart glasses" a capital M is evidence of a name. Returns (share, observations).
+    """
+    forms, cap, n = _forms(word), 0, 0
+    for text in texts:
+        toks = _WORD.findall(text.split("\n", 1)[0])
+        others = [w for w in toks[1:] if w.isalpha() and len(w) > 3 and w.lower() not in STOP
+                  and w.lower().strip(".'-") not in forms]
+        if not any(w[0].islower() for w in others):  # Title Case or too short to tell
+            continue
+        for w in toks[1:]:
+            if w.lower().strip(".'-").removesuffix("'s") in forms:
+                n += 1
+                cap += not w[0].islower()
+    return (cap / n if n else float("nan")), n
+
+
+def story_share(texts: list[str], all_terms: Counter, n_all: int, word: str, lift: float) -> tuple[float, list[str]]:
+    """Share of the word's posts that mention one of its top 3 co-terms: words seen in 2+ of its posts and
+    `lift` x more common there than in all of the source's posts. High = one story ("anna's archive shuts
+    down"), low = the word turns up in unrelated posts. Identical titles count once (syndicated copies)."""
+    forms = _forms(word)
+    uniq = list(dict.fromkeys(t.strip().lower() for t in texts))
+    sets = [{x for x in extract_terms(t) if " " not in x and x not in forms} for t in uniq]
+    co = Counter(x for st in sets for x in st)
+    top = [x for x, c in co.most_common(40)
+           if c >= 2 and n_all and (c / len(sets)) / max(all_terms[x] / n_all, 1e-9) >= lift][:3]
+    share = float(np.mean([bool(st & set(top)) for st in sets])) if sets else 0.0
+    return share, top
+
+
+def flag_generic_terms(scores: pd.DataFrame, posts: pd.DataFrame | None, as_of: date, recent_days: int,
+                       settings: dict | None) -> pd.DataFrame:
+    """Add `rejected_reason` (+ generic_zipf, name_share, story_share, story_terms) to scores.
+
+    A single-word term from a configured source is rejected when it is a dictionary word
+    (Zipf >= min_zipf: "archive" 3.98; names like "skydive" 2.6 or "skibidi" 0 are never checked) and
+    neither of two kinds of context says it's specific right now:
+      * name:  capitalized mid-title in >= min_name_share of sentence-case mentions (>= min_observations)
+      * story: >= min_story_share of its posts share a top co-term (see story_share)
+    phrases.txt and watchlist seed terms are exempt. No posts (or disabled) -> no rejections.
+    """
+    out = scores.assign(rejected_reason=pd.Series(pd.NA, index=scores.index, dtype=object))
+    if not settings or not settings.get("enabled") or posts is None or posts.empty or scores.empty:
+        return out
+    cfg = {**GENERIC_DEFAULTS, **settings}
+    mine = out["source"].isin(cfg["sources"]) & ~out["term"].str.contains(" ")
+    exempt = allowlist() | watchlist_terms()
+    todo = out[mine & ~out["term"].isin(exempt)]
+    todo = todo[todo["term"].map(zipf) >= cfg["min_zipf"]]
+    if todo.empty:
+        return out
+    recent = posts[posts["source"].isin(cfg["sources"]) & (posts["date"] <= as_of)
+                   & (posts["date"] > as_of - timedelta(days=recent_days))]
+    for src, rows in todo.groupby("source"):
+        texts = recent.loc[recent["source"] == src, "text"].fillna("").tolist()
+        term_sets = [extract_terms(t) for t in texts]
+        all_terms = Counter(x for st in term_sets for x in st if " " not in x)
+        for i, r in rows.iterrows():
+            mine_texts = [t for t, st in zip(texts, term_sets, strict=True) if r["term"] in st]
+            if not mine_texts:
+                continue
+            z = zipf(r["term"])
+            names, n_obs = name_share(mine_texts, r["term"])
+            story, top = story_share(mine_texts, all_terms, len(texts), r["term"], cfg["story_lift"])
+            out.loc[i, ["generic_zipf", "name_share", "story_share"]] = [round(z, 2), names, round(story, 2)]
+            out.at[i, "story_terms"] = ", ".join(top)
+            is_name = n_obs >= cfg["min_observations"] and names >= cfg["min_name_share"]
+            if is_name or story >= cfg["min_story_share"]:
+                continue
+            name_txt = (f"written as a name in {names:.0%} of {n_obs} sentence-case mentions"
+                        if n_obs else "no sentence-case mentions to tell if it's a name")
+            out.at[i, "rejected_reason"] = (
+                f"generic word (Zipf {z:.1f} >= {cfg['min_zipf']}): {name_txt} (needs {cfg['min_name_share']:.0%}), "
+                f"{story:.0%} of its posts share one story"
+                + (f" ({', '.join(top)})" if top else "") + f" (needs {cfg['min_story_share']:.0%})")
+    return out

@@ -71,8 +71,9 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7,
     series = sig.groupby(["source", "category", "term", "date"])["value"].sum().sort_index()
     overrides = cfg.get("source_overrides", {})
     rows = []
+    posts = score.filter_posts(cfg, min(days) - timedelta(days=cfg["recent_days"])) if days else None
     for as_of in days:
-        scores, _ = score.compute_scores(_known_on(sig, as_of, fetches), as_of, cfg)
+        scores, _ = score.compute_scores(_known_on(sig, as_of, fetches), as_of, cfg, posts)
         if scores.empty:
             continue
         board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))

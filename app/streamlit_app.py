@@ -68,6 +68,9 @@ games_rising = load("games_rising")
 charts_today, media_movers = load("charts_now"), load("media_movers")
 wiki_scores, health = load("trend_scores"), load("source_health")
 visuals = load("term_visuals")
+rejected, rejected_hist = load("rejected_terms"), load("rejected_history")
+if "rejected_reason" in wiki_scores:  # rejected candidates stay in trend_scores for review, not for charts
+    wiki_scores = wiki_scores[wiki_scores["rejected_reason"].isna()]
 
 st.html(glance.PAGE_CSS)
 if board.empty:
@@ -251,7 +254,8 @@ def page_trends():
         k2.metric("Brand-new", int(_kb["is_new"].sum()), help="Barely mentioned in the 4 weeks before.")
         k3.metric("Still accelerating", int((_kb["stage"] == "Accelerating").sum()))
         k4.metric("Confirmed by 2+ sources", int((_kb["n_sources_agree"] >= 2).sum()),
-                  help="Seen rising independently on more than one source: the most trustworthy signals.")
+                  help="Seen rising independently on more than one source: the most trustworthy signals. "
+                       "Sources that share content (YouTube posts and views, Bluesky and its trending list) count once.")
 
         # ---------- At a glance: #1 per category with pictures, then what's hot right now ----------
         st.subheader("Top trends" if cat == ALL else f"Top {cat.replace('_', ' ')} trends")
@@ -317,6 +321,14 @@ def page_trends():
                     m3.metric("Sources", len(r["sources"]))
                     if isinstance(r.get("related"), str) and r["related"]:
                         st.caption(f"Related: {r['related']}")
+                    # Grouped topics drop the per-term columns: explain the topic's best board term.
+                    _ex = board[board["term"] == term]
+                    if _ex.empty and "topic" in board:
+                        _ex = board[board["topic"] == term].sort_values("trend_score", ascending=False)
+                    if not _ex.empty and "score_z" in _ex and pd.notna(_ex.iloc[0]["score_z"]):
+                        with st.expander("Why this score" + ("" if _ex.iloc[0]["term"] == term
+                                                             else f" ({_ex.iloc[0]['term']})")):
+                            st.html(glance.explain_html(_ex.iloc[0], SOURCE_LABELS))
                 with chart:
                     s = ts[ts["term"] == term]
                     if s.empty:
@@ -390,7 +402,12 @@ compared with the **28 days** before that:
 * **velocity** = log2 growth ratio, **z-score** = how unusual the jump is against the term's own noise,
   **accel** = is it still speeding up.
 * Terms with more posts behind them get more weight, brand-new terms get a small boost,
-  and agreement across sources multiplies the score.
+  and agreement across independent sources multiplies the score (+25% per extra source family).
+* Wikipedia uses a robust z-score on log pageviews, so a page going from 1 to 20 views/day can't
+  outrank one going from 1,000 to 10,000; absolute growth (extra views/day) is shown too.
+* Single dictionary words from Hacker News need context (used as a name, or about one story),
+  or they're rejected; see Data & review.
+* Each term's detail panel has a **Why this score** breakdown.
 * Related terms are clustered into **topics** with TF-IDF vectors of the posts that mention them.
 """)
 
@@ -405,13 +422,15 @@ def page_watchlist():
             continue
         st.markdown(f"**{title}**")
         st.dataframe(part.assign(growth=2 ** part["velocity"] - 1, rising=part["term"].isin(board["term"]))
-                     [["term", "category", "recent_mean", "baseline_mean", "growth", "zscore", "rising"]]
+                     [["term", "category", "recent_mean", "baseline_mean", "growth", "zscore", "rising"]
+                      + (["abs_growth"] if "abs_growth" in part else [])]
                      .sort_values("growth", ascending=False),
                      width="stretch", hide_index=True, column_config={
                          "recent_mean": st.column_config.NumberColumn(f"{unit} now", format="%d"),
                          "baseline_mean": st.column_config.NumberColumn(f"{unit} before", format="%d"),
                          "growth": st.column_config.NumberColumn("growth", format="percent"),
                          "zscore": st.column_config.NumberColumn("z-score", format="%.1f"),
+                         "abs_growth": st.column_config.NumberColumn(f"extra {unit}", format="%+d"),
                          "rising": st.column_config.CheckboxColumn("on leaderboard")})
     if not wiki.empty:
         st.markdown("**Breakouts across all of Wikipedia** (articles that jumped into the daily top 1000)")
@@ -443,6 +462,18 @@ def page_data():
             st.dataframe(counts.assign(source=counts["source"].replace(COUNT_LABELS)),
                          width="stretch", hide_index=True)
     with tab_review:
+        if not rejected.empty:
+            st.markdown(f"**Rejected as generic today** ({len(rejected)}): dictionary words used neither as a name "
+                        "nor about one story. Their data is kept; thresholds are under `detection.generic_terms`.")
+            st.dataframe(rejected[["term", "source", "rejected_reason", "emergence_score", "zscore", "recent_docs"]]
+                         .sort_values("emergence_score", ascending=False),
+                         width="stretch", hide_index=True, column_config={
+                             "rejected_reason": st.column_config.TextColumn("why", width="large"),
+                             "emergence_score": st.column_config.NumberColumn("score it would have had", format="%.0f"),
+                             "zscore": st.column_config.NumberColumn("z-score", format="%.1f")})
+            if not rejected_hist.empty and rejected_hist["as_of"].nunique() > 1:
+                st.caption(f"{rejected_hist['term'].nunique()} distinct terms rejected over "
+                           f"{rejected_hist['as_of'].nunique()} runs (rejected_history mart).")
         log = review.load()
         st.caption("Each leaderboard term is logged once in data/review/leaderboard_review.csv. Edit that file on "
                    "GitHub (or in a spreadsheet) and set verdict to real, noise or too_late. Precision = real / marked.")

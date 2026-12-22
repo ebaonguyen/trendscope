@@ -1,0 +1,26 @@
+# Detection quality pass (Dec 2026): HN generic words, Wikipedia z-scores, cross-source confirmation.
+#   python -m trendscope.ml.experiment experiments/specs/detection_quality_2026_12.yaml
+id: detection_quality_2026_12
+hypothesis: >
+  (1) Rejecting single dictionary words from Hacker News that are used neither as a name nor about
+  one story removes generic words without losing labelled-real terms. (2) A robust z on log pageviews
+  (median/MAD, floored at 10% and Poisson noise) keeps Wikipedia z-scores in a sane range without
+  changing which watchlist articles qualify much. (3) Counting independent source families instead of
+  sources for confirmation does not change the board today (few sources are scored), but stops
+  dependent sources (youtube + youtube_views) from confirming each other once they are.
+# Decided before running (docs/evaluation-guide.md):
+primary_metric: precision        # on hand labels; must not drop
+guardrails: [hold_rate, recall_labelled, real_found, one_day_terms]   # hold rate must not drop > 3 points
+start: 2026-11-24
+end: 2026-12-19
+horizon: 7
+variants:
+  - name: baseline
+  - name: generic_hn
+    detection: {generic_terms: {enabled: true}}
+  - name: wiki_log
+    detection: {level_scoring: {enabled: true}}
+  - name: families
+    detection: {leaderboard: {confirm_by: families}}
+  - name: all_on
+    detection: {generic_terms: {enabled: true}, level_scoring: {enabled: true}, leaderboard: {confirm_by: families}}
