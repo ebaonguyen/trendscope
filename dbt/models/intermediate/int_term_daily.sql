@@ -5,6 +5,8 @@ with counts as (
     select post_date, source, category, term,
            -- distinct authors where we know them, so a bot repeating a word counts once
            count(distinct coalesce(author, post_id)) as docs,
+           -- distinct texts among them: 40 accounts pasting one text is one text, not 40 opinions
+           count(distinct copy_id) as texts,
            sum(score)              as engagement,
            count(distinct case when format = 'chain_post' then coalesce(author, post_id) end) as chain_docs
     from {{ ref('int_post_terms') }}
@@ -23,6 +25,7 @@ select
     c.category,
     c.term,
     c.docs,
+    c.texts,
     c.chain_docs,
     c.engagement,
     t.total_docs,

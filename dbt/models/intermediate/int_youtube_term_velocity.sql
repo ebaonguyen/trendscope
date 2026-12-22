@@ -6,6 +6,7 @@ select
     t.category,
     t.term,
     count(distinct t.post_id)           as docs,
+    count(distinct t.copy_id)           as texts,
     sum(g.views_per_day)                as views_per_day
 from {{ ref('int_post_terms') }} t
 join {{ ref('fct_youtube_view_growth') }} g on t.post_id = 'yt_' || g.video_id

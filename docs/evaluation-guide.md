@@ -27,6 +27,8 @@ fast fails it; a slow evergreen term passes it.
 | spike_flags | flags with > ⅔ of the recent window on one day | spike sensitivity |
 | precision / labelled | real ÷ marked, over unique flagged terms with a verdict in `data/review/leaderboard_review.csv` | ground truth, but tiny samples |
 | real_found / noise_flagged | labelled real / noise terms the variant flagged | found trends and false positives (labelled only) |
+| rank_auc (low, high) | chance a labelled real term's best score beats a labelled noise term's, 95% bootstrap interval over terms | ranking quality; 0.5 = coin flip. The interval is wide on tens of terms |
+| top3_precision / top1_noise | real ÷ (real + noise) among each day's top 3; days whose #1 is labelled noise | what a reader sees first |
 | lead_days_real | median days from first flag to the series' peak, over real terms | earliness (internal) |
 | recall_labelled / labelled_real | share of terms marked `real` that the variant flagged in the range | missed trends (only among labelled terms) |
 | by_category / by_source | hold_rate with n | where a change helps or hurts |
@@ -35,8 +37,10 @@ fast fails it; a slow evergreen term passes it.
 **Lead time** is measured from our own data only: `days_to_peak` per flag = days from the flag to the
 series' peak (within the baseline window before and the data after), and `lead_days_real` = the median over
 terms labelled real, counted from their first flag. Positive = flagged before the peak. It is not lead time
-versus the outside world (no external "went mainstream" date). **True recall** (labels for terms we never
-flagged) isn't measurable; `recall_labelled` only covers labelled terms. Say so in reports.
+versus the outside world (no external "went mainstream" date). `recall_labelled` only covers
+labelled terms, all of which some version flagged. For **true recall** among candidates the model scored, fill in the
+blind sheet `data/review/missed_trends.csv` (drawn by `python -m trendscope.label_sheet`) and run it with
+`--estimate`. Terms below the 12-account bar or from sources still warming up are outside it. Say so in reports.
 
 ## Rules
 

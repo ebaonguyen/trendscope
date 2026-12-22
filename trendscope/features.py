@@ -137,6 +137,18 @@ def chain_key(text: str) -> str | None:
     return " ".join(toks[-CHAIN_KEY_WORDS:]) if len(toks) >= CHAIN_MIN_WORDS else None
 
 
+COPY_KEY_WORDS = 12
+
+
+def copy_key(text: str) -> str:
+    """What makes two posts "the same text": the first 12 words of the first line, ignoring case, punctuation
+    and emoji. A first line under CHAIN_MIN_WORDS words ("good morning!") is too short to tell, so the whole
+    text is used. Posts with equal keys count as one text (`texts` in int_term_daily)."""
+    first = raw_tokens(re.split(r"\n| \| ", text or "", maxsplit=1)[0])
+    toks = first if len(first) >= CHAIN_MIN_WORDS else raw_tokens(text or "")
+    return " ".join(toks[:COPY_KEY_WORDS])
+
+
 def chain_posts(posts):
     """Boolean Series over posts (needs source, text, author or post_id): True for chain posts."""
     import pandas as pd

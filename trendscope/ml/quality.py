@@ -256,3 +256,31 @@ def flag_generic_terms(scores: pd.DataFrame, posts: pd.DataFrame | None, as_of: 
                 f"{story:.0%} of its posts share one story"
                 + (f" ({', '.join(top)})" if top else "") + f" (needs {cfg['min_story_share']:.0%})")
     return out
+
+
+# ---------- copied posts (post-scoring) ----------
+
+COPIED_DEFAULTS = {"sources": ["bluesky", "youtube", "youtube_views"], "min_text_share": 0.5}
+
+
+def flag_copied_posts(scores: pd.DataFrame, settings: dict | None) -> pd.DataFrame:
+    """Set `rejected_reason` on terms whose recent mentions are mostly copies of the same few texts.
+
+    The score, the support bar and G2 all treat each account as an independent observation. 38 accounts pasting
+    "how pinterest sees me: ..." are one text spreading, so its words ("aesthetic plushie") look like 38
+    separate people talking about plushies, from a baseline of zero, and score near 100.
+    text_share = distinct texts / distinct accounts over the recent window (scoring.score_series); below
+    min_text_share, most mentions are copies. Hacker News is left out by default: people resubmitting one
+    article title is how interest in a story shows there. phrases.txt terms are exempt, and an existing reason
+    is kept. Signals without a `texts` column (frozen baselines) are never flagged.
+    """
+    if not settings or not settings.get("enabled") or scores.empty or "text_share" not in scores:
+        return scores
+    cfg = {**COPIED_DEFAULTS, **settings}
+    copied = (scores["source"].isin(cfg["sources"]) & (scores["text_share"] < cfg["min_text_share"])
+              & ~scores["term"].isin(allowlist()) & scores["rejected_reason"].isna())
+    out = scores.copy()
+    out.loc[copied, "rejected_reason"] = [
+        f"copied posts: {r.recent_docs:.0f} accounts but only {r.text_share:.0%} as many different texts "
+        f"(needs {cfg['min_text_share']:.0%})" for r in out[copied].itertuples()]
+    return out

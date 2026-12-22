@@ -27,16 +27,18 @@ import subprocess
 from datetime import date, timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import yaml
 
 from .. import review
 from ..config import REPO_DIR, ROOT, detection
-from . import backtest, score, scoring
+from . import backtest, quality, score, scoring
 
 RUNS_DIR = REPO_DIR / "experiments" / "runs"
 CACHE_DIR = Path(os.environ.get("TRENDSCOPE_CACHE", ROOT / ".cache")) / "experiments"
-# Config keys that change compute_scores' output. Everything else (leaderboard gates, top_k) is applied after.
+# Config keys that change the cached scores. Everything else (copied-post check, leaderboard gates, top_k) is
+# applied after the cache, so variants of it re-run in seconds.
 SCORE_KEYS = ("recent_days", "baseline_days", "min_recent_docs", "source_overrides", "generic_terms", "level_scoring")
 # Code that decides the scores; a change to any of these invalidates the cache.
 SCORE_CODE = ("ml/scoring.py", "ml/score.py", "ml/quality.py", "features.py")
@@ -125,10 +127,11 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, tra
             known = backtest._known_on(sig, as_of, fetches)
             if posts is None and (cfg.get("generic_terms") or {}).get("enabled"):
                 posts = score.filter_posts(cfg, min(days) - timedelta(days=cfg["recent_days"]))
-            scores, _ = score.compute_scores(known, as_of, cfg, posts)
+            scores, _ = score.compute_scores(known, as_of, {**cfg, "copied_posts": None}, posts)
             if cache and not scores.empty:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 scores.to_parquet(path, index=False)
+        scores = quality.flag_copied_posts(scores, cfg.get("copied_posts"))
         if transform is not None and not scores.empty:
             known = backtest._known_on(sig, as_of, fetches) if known is None else known
             scores = transform(scores, known, as_of, cfg)
@@ -164,6 +167,33 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, tra
                                        "is_new", "cooling", "held", "days_to_peak", "spike_share"])
 
 
+def ranking(flags: pd.DataFrame, labels: pd.DataFrame, reps: int = 2000) -> dict:
+    """Are real trends ranked above noise? Labelled terms only.
+
+    rank_auc       chance that a random real term's best score beats a random noise term's (0.5 = coin flip),
+                   with a 95% bootstrap interval over terms: a term flagged on ten days is one observation
+    top3_precision real / (real + noise) among each day's three highest-ranked flags
+    top1_noise     days whose highest-ranked flag is labelled noise
+    """
+    verdict = labels[labels["verdict"].isin(["real", "noise"])].set_index("term")["verdict"]
+    f = flags.assign(verdict=flags["term"].map(verdict)).sort_values("trend_score", ascending=False)
+    top3 = f.groupby("as_of").head(3)["verdict"].dropna()
+    best = f.dropna(subset=["verdict"]).drop_duplicates("term")
+    out = {"rank_auc": None, "rank_auc_low": None, "rank_auc_high": None,
+           "top3_precision": round(float((top3 == "real").mean()), 3) if len(top3) else None,
+           "top1_noise": int((f.groupby("as_of").head(1)["verdict"] == "noise").sum())}
+    real, noise = (best.loc[best["verdict"] == v, "trend_score"].to_numpy() for v in ("real", "noise"))
+    if len(real) and len(noise):
+        wins = (real[:, None] > noise) + 0.5 * (real[:, None] == noise)
+        rng = np.random.default_rng(0)
+        boot = [wins[np.ix_(rng.integers(0, len(real), len(real)), rng.integers(0, len(noise), len(noise)))].mean()
+                for _ in range(reps)]
+        low, high = np.percentile(boot, [2.5, 97.5])
+        out.update(rank_auc=round(float(wins.mean()), 3), rank_auc_low=round(float(low), 3),
+                   rank_auc_high=round(float(high), 3))
+    return out
+
+
 def _rate(held: pd.Series) -> dict:
     h = held.dropna().astype(bool)
     return {"n": int(len(h)), "hold_rate": round(float(h.mean()), 3) if len(h) else None}
@@ -184,6 +214,7 @@ def metrics(flags: pd.DataFrame, labels: pd.DataFrame | None = None) -> dict:
         real = set(labels.loc[labels["verdict"] == "real", "term"])
         out["labelled_real"] = len(real)
         out["recall_labelled"] = round(len(real & set(flags["term"])) / len(real), 3) if real else None
+        out.update(ranking(flags, labels))
     days = sorted(flags["as_of"].unique())
     mid = days[len(days) // 2]
     out["hold_first_half"] = _rate(flags.loc[flags["as_of"] < mid, "held"])["hold_rate"]
@@ -237,7 +268,8 @@ def _git_rev() -> str:
 
 METRIC_ROWS = ["flags", "unique_terms", "avg_board", "held_judged", "hold_rate", "hold_first_half",
                "hold_second_half", "board_overlap", "one_day_terms", "spike_flags", "labelled", "precision",
-               "real_found", "noise_flagged", "labelled_real", "recall_labelled", "lead_days_real"]
+               "real_found", "noise_flagged", "rank_auc", "rank_auc_low",
+               "rank_auc_high", "top3_precision", "top1_noise", "labelled_real", "recall_labelled", "lead_days_real"]
 
 
 def report(spec: dict, results: dict, diffs: dict, meta: dict) -> str:

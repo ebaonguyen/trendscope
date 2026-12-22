@@ -1,0 +1,32 @@
+# Task contract. Fill it in BEFORE substantial work; scripts/harness/task.py new creates it.
+# Success is what's written here. Changing goal, completion_criteria or prohibited needs the human's OK:
+# record that in state.json decisions (task.py log --decision).
+task_id: copied-posts
+kind: experiment            # feature | experiment | audit | source | debug | small
+created: 2026-12-22
+goal: >
+  Stop counting copied posts as independent evidence; evaluate against production and validate
+background: >
+  Audit of Dec 22: 10 of 14 labelled-noise terms in the Nov 24 - Dec 20 replay are copied posts.
+inputs:
+  - data/review/leaderboard_review.csv, warehouse signals through 2026-12-21
+expected_outputs:
+  - experiments/runs/copied_posts_2026_12/ (report.md, validation.md), PR
+allowed_changes:
+  - trendscope/, dbt/models/, config/sources.yaml (detection.copied_posts), docs/, tests/, experiments/, app wording
+prohibited_changes:   # defaults below; add more, remove only with approval
+  - other production scoring or thresholds (the owner asked for one improvement; merging the PR is the approval)
+  - data/raw/** (append-only landing zone, written only by collectors)
+  - secrets (.env, workflow secrets)
+verification:         # commands that must pass; scripts/harness/verify.py picks tiers from the diff
+  - python scripts/harness/verify.py --task copied-posts
+completion_criteria:
+  - label precision up, no labelled real term lost, hold rate not down by more than 5 points
+  - validated on the board after merge_fragments and on a source not used for tuning
+approval_required:    # stop and ask a human before these
+  - production scoring or detection config changes
+  - new data sources, new dependencies, paid services, AI calls in the daily pipeline
+  - git commit / push / merge, deleting data
+budget:
+  max_attempts_per_failure: 2   # same failure twice -> stop, log it, escalate
+  max_backtest_runs: 6          # each uncached run is ~3 min
