@@ -51,6 +51,11 @@ jobs:
         if: ${{ !cancelled() }}   # also after a failed pipeline step
         continue-on-error: true   # commit today's data first; the last step fails the run
         run: python -m trendscope.health
+      - name: Check the data files (report only; details in the run summary)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          { echo '### Data check'; echo '```'; python -m trendscope.datacheck 2>&1; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Commit new data
         # Also after a failed dbt/ML step: YouTube, Steam and Twitch can't backfill, so raw data lost here is gone.
         if: ${{ !cancelled() }}

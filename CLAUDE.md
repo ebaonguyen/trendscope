@@ -10,7 +10,8 @@ The README's "How it works" table is the architecture overview; read it once per
 intermediate → `fct_term_signals` · `trendscope/ml/scoring.py` per-series metrics + leaderboard ·
 `trendscope/ml/score.py` orchestration, marts, MLflow · `trendscope/ml/backtest.py` replay ·
 `trendscope/ml/experiment.py` variants vs production · `trendscope/ml/scope.py` Roblox-native vs cross-platform
-(after the leaderboard, never changes it; [docs/trend-scope.md](docs/trend-scope.md)) · `app/` dashboard · `config/sources.yaml` what to watch +
+(after the leaderboard, never changes it; [docs/trend-scope.md](docs/trend-scope.md)) · `trendscope/ml/memes.py` meme candidates with rejection reasons (separate from
+the leaderboard; [docs/meme-candidates.md](docs/meme-candidates.md)) · `app/` dashboard · `config/sources.yaml` what to watch +
 detection settings · `data/review/leaderboard_review.csv` hand labels (owner edits it; don't rewrite it).
 
 ## Commands

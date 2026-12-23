@@ -1,0 +1,66 @@
+{
+ "task_id": "meme-candidates",
+ "kind": "feature",
+ "goal": "List meme candidates beside the leaderboard with a reason for every rejection; production scoring unchanged; repair datacheck",
+ "created": "2026-12-23T00:58:13+00:00",
+ "base_commit": "9d9d592",
+ "phase": "contract",
+ "status": "active",
+ "assigned_agent": "primary",
+ "retries": 0,
+ "next_action": "fill in task.yaml (inputs, allowed changes, completion criteria)",
+ "decisions": [],
+ "failures": [],
+ "outstanding_issues": [],
+ "experiments": [],
+ "agents_used": [],
+ "artifacts": [],
+ "files_modified": [
+  ".claude/tasks/active/meme-candidates/notes.md",
+  ".claude/tasks/active/meme-candidates/state.json",
+  ".claude/tasks/active/meme-candidates/task.yaml",
+  ".github/workflows/daily.yml",
+  "CLAUDE.md",
+  "README.md",
+  "config/sources.yaml",
+  "docs/failures.md",
+  "docs/meme-candidates.md",
+  "experiments/runs/meme_candidates_2026_12/candidates.csv",
+  "experiments/runs/meme_candidates_2026_12/evaluate.py",
+  "experiments/runs/meme_candidates_2026_12/metrics.json",
+  "experiments/runs/meme_candidates_2026_12/rejected.csv",
+  "experiments/runs/meme_candidates_2026_12/report.md",
+  "tests/test_datacheck.py",
+  "tests/test_meme_candidates.py",
+  "trendscope/datacheck.py",
+  "trendscope/definitions.py",
+  "trendscope/ml/memes.py"
+ ],
+ "verification": [
+  {
+   "finished_at": "2026-12-23T01:17:13+00:00",
+   "tiers": [
+    "quick",
+    "data"
+   ],
+   "result": "pass",
+   "tests_passed": 177,
+   "tests_failed": 0,
+   "steps": [
+    [
+     "lint",
+     "pass"
+    ],
+    [
+     "tests",
+     "pass"
+    ],
+    [
+     "datacheck",
+     "pass"
+    ]
+   ]
+  }
+ ],
+ "updated": "2026-12-23T00:58:13+00:00"
+}

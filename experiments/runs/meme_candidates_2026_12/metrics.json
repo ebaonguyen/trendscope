@@ -1,0 +1,48 @@
+{
+  "days": 26,
+  "first_run": {
+    "bluesky": "2026-12-15",
+    "youtube": "2026-12-15"
+  },
+  "variants": {
+    "chosen": {
+      "rows": 15,
+      "topics": 9,
+      "per_day": 0.58,
+      "days_with_none": 16
+    },
+    "no_breadth_rule": {
+      "rows": 50,
+      "topics": 26,
+      "per_day": 1.92,
+      "days_with_none": 7
+    },
+    "two_categories": {
+      "rows": 30,
+      "topics": 16,
+      "per_day": 1.15,
+      "days_with_none": 8
+    },
+    "looser_rise_test": {
+      "rows": 22,
+      "topics": 12,
+      "per_day": 0.85,
+      "days_with_none": 14
+    },
+    "no_burst_rule": {
+      "rows": 20,
+      "topics": 10,
+      "per_day": 0.77,
+      "days_with_none": 16
+    }
+  },
+  "rejections_by_first_reason": {
+    "everyday": 49,
+    "search_artifact": 44,
+    "narrow": 35,
+    "one_day_burst": 21,
+    "not_rising": 11,
+    "seasonal": 7,
+    "copied": 4
+  }
+}

@@ -111,6 +111,27 @@ memes:
     instances: [mastodon.social]          # each instance has its own trending list
     max_tags: 40                          # 20 per request
 
+# Meme candidates (trendscope/ml/memes.py): phrases spreading across accounts and categories, listed beside the
+# leaderboard with a reason for every rejection. Never changes the leaderboard or `detection`.
+# How each rule was chosen and how well it's supported: docs/meme-candidates.md.
+meme_candidates:
+  sources: [bluesky, youtube, reddit]   # post sources that record who posted
+  recent_days: 3
+  baseline_days: 28
+  min_baseline_days: 5      # lower than the leaderboard's 7: candidates are leads, and thin history is labelled
+  min_accounts: 8           # distinct accounts in recent_days, pooled over every category
+  min_g2: 10.83             # rise is significant (p < 0.001), same test as the leaderboard
+  near_miss_g2: 6.63        # a rise this strong (p < 0.01) that fails only min_g2 is listed as rejected, not hidden
+  min_versions: 5           # accounts outside the most copied text, plus one
+  min_active_days: 2
+  max_day_share: 0.8        # more of its accounts than this on one day is a burst, not a spread
+  min_categories: 3         # search categories it turns up in: memes spread, adverts and releases don't
+  topic_overlap: 0.8        # phrases sharing this much of their accounts are one topic (as in merge_fragments)
+  rare_word_zipf: 2.5       # single words count only when rarer than this in English ("huss" 2.3)
+  max_rejected: 100
+  seasonal_words: [christmas, xmas, halloween, thanksgiving, easter, valentines, valentine's, hanukkah, diwali,
+                   ramadan, solstice, advent, nye]
+
 # Daily "what's hot" charts (trendscope/ingest/charts.py). Movies, TV, music, podcasts, anime and books
 # go to media_entertainment, App Store apps to apps, Google "Trending now" searches to search_trends
 # (plus per-category Trending now lists mapped below).

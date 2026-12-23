@@ -55,3 +55,21 @@ def test_leaderboard_mart_columns(tmp_path, monkeypatch):
     pd.DataFrame({"term": ["x"]}).to_parquet(tmp_path / "leaderboard.parquet")
     issues = [i for i in datacheck.check_marts() if i["dataset"] == "marts/leaderboard"]
     assert any(i["level"] == "error" and i["check"] == "columns" for i in issues)
+
+
+def test_list_columns_and_missing_whole_numbers_are_not_errors(tmp_path, monkeypatch):
+    """Both are how pandas writes our own schemas: list columns once crashed the check, float ints failed it."""
+    monkeypatch.setattr(storage, "RAW_DIR", tmp_path)
+    storage.ensure_schemas()
+    video = {"video_id": "v", "fetched_at": pd.Timestamp(RUN, tz="UTC"), "tags": ["a", "b"], "hashtags": ["c"]}
+    storage.write_raw("yt_video_meta", pd.DataFrame([video, video | {"video_id": "w", "tags": []}]), RUN)
+    storage.write_raw("roblox_games", pd.DataFrame([{"rank": 1}, {"rank": None}]), RUN)
+    for dataset, col in [("yt_video_meta", "tags"), ("roblox_games", "rank")]:
+        assert not [i for i in datacheck.check_raw(dataset, RUN) if i["check"] == "schema" and f"{col} is" in i["detail"]]
+
+
+def test_fractions_in_a_whole_number_column_are_an_error(tmp_path, monkeypatch):
+    _land(tmp_path, monkeypatch, [_post(1)])
+    path = tmp_path / "hn_posts" / f"{RUN}.parquet"
+    pd.read_parquet(path).assign(score=1.5).to_parquet(path, index=False)
+    assert any(i["check"] == "schema" and "score" in i["detail"] for i in datacheck.check_raw("hn_posts", RUN))
