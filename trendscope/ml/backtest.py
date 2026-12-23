@@ -70,6 +70,7 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7,
     covered = scoring._covered(sig, sorted(sig["date"].unique()))
     series = sig.groupby(["source", "category", "term", "date"])["value"].sum().sort_index()
     overrides = cfg.get("source_overrides", {})
+    row_days = scoring.WATCHLIST_SOURCES | scoring.list_args(cfg).get("observed_only", frozenset())
     rows = []
     posts = score.filter_posts(cfg, min(days) - timedelta(days=cfg["recent_days"])) if days else None
     for as_of in days:
@@ -91,7 +92,7 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7,
                 s = pd.Series(dtype=float)
             if complete and len(s):
                 recent = overrides.get(t["source"], {}).get("recent_days", cfg["recent_days"])
-                days = s.index if t["source"] in scoring.WATCHLIST_SOURCES else covered.index[covered[t["source"]]]
+                days = s.index if t["source"] in row_days else covered.index[covered[t["source"]]]
                 held = _held(s, days, as_of - timedelta(days=recent - 1),
                              as_of, horizon, cfg["baseline_days"])
             after = s[s.index >= as_of - timedelta(days=cfg["baseline_days"])]

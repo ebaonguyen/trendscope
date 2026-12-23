@@ -228,6 +228,21 @@ detection:
     min_story_share: 0.6    # ... or if 60%+ of its posts share one of its top co-terms
     story_lift: 5.0         # a co-term must be 5x more common in the word's posts than overall
 
+  # Sources that only report the day's top N (trending hashtags and searches, charts, most-played games).
+  # A term missing from the list is unknown, not 0, so it needs 14 observed baseline days (each weekday
+  # twice: #caturday and weekend player peaks come back every week) before it's scored.
+  # sources: defaults to scoring.LIST_SOURCES.
+  list_sources:
+    enabled: true
+    min_baseline_days: 14
+
+  # One row per story: a term joins a higher-ranked one when they share 60% of the smaller term's posts and 40% of
+  # its own. The leading term lists the others as variants.
+  same_story:
+    enabled: true
+    min_shared: 0.6
+    min_own: 0.4
+
   # Posts that are copies of one text (chain posts, tag spam) aren't independent evidence. A term is rejected
   # when its recent posts have fewer than min_text_share different texts per account, with a reason.
   copied_posts:           # experiment copied_posts_2026_12: 10 of 14 labelled-noise terms dropped, no real ones

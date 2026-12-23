@@ -29,15 +29,29 @@ from ..config import BUZZ_CHART_SOURCES, CHART_SOURCES, ROOT
 
 EPS = 1.0
 MIN_BASELINE_DAYS = 7    # days a source must have collected inside the baseline window to be scored
+MIN_OBSERVED_DAYS = 14   # the same for LIST_SOURCES: every weekday twice, since tags and games peak weekly
 COVERED_SHARE = 0.25     # a day counts as collected if the source has >= 25% of its usual rows that day
 # Sources that fetch a fixed list of series: a missing day means "not fetched", never 0
 # (e.g. an article added to the watchlist last week has no rows before then).
 WATCHLIST_SOURCES = {"wikipedia", "google_trends", "gdelt"}
+# Sources that only report the day's top N (trending tags and searches, store and media charts, most-played
+# games). A missing day means "not in the list", not 0: scoring it as 0 makes every newcomer an explosion.
+LIST_SOURCES = {"mastodon", "imgflip", "steam_players", "steam_charts", "twitch_viewers", "roblox_players",
+                *CHART_SOURCES}
 # emergence_score blend. An IsolationForest outlier flag used to add 0.10; it was refit on each
 # day's small batch, so it moved with whatever else was scored, and dropping it changed no board
 # in the Nov 24 - Dec 16 backtest.
 WEIGHTS = {"z": 0.45, "velocity": 0.35, "accel": 0.10}
 MIN_LOG_SPREAD = 0.10  # ~10% day-to-day noise: the 25th percentile of watchlist articles' log-view MAD (Dec 2026)
+
+
+def list_args(cfg: dict) -> dict:
+    """score_series kwargs for `detection.list_sources`; empty when switched off."""
+    s = cfg.get("list_sources") or {}
+    if not s.get("enabled"):
+        return {}
+    return {"observed_only": frozenset(s.get("sources", LIST_SOURCES)),
+            "min_observed_days": s.get("min_baseline_days", MIN_OBSERVED_DAYS)}
 
 
 def _dense(df: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
@@ -81,11 +95,16 @@ def score_series(
     min_recent_docs: int = 0,
     log_sources: frozenset[str] | set[str] = frozenset(),
     min_log_spread: float = MIN_LOG_SPREAD,
+    observed_only: frozenset[str] | set[str] = frozenset(),
+    min_observed_days: int = MIN_OBSERVED_DAYS,
 ) -> pd.DataFrame:
     """df needs: date, source, category, term, value (+ optional docs). One row per series out.
 
     log_sources: level sources (pageviews) whose z-score is the robust log z (`_log_zscore`) instead of
     (r - b) / std. Their `baseline_std` stays the plain std, for reference.
+    observed_only: sources scored, like the watchlist ones, only on days a series has a row (LIST_SOURCES). A
+    series then needs min_observed_days observed baseline days, so a newcomer to a top list isn't scored yet and
+    a weekly peak (#caturday, weekend players) is compared with earlier weeks.
     """
     if df.empty:
         return pd.DataFrame()
@@ -102,7 +121,7 @@ def score_series(
     covered = _covered(window, grid.index)
     src_of = pd.Series(grid.columns.str.split("|").str[0], index=grid.columns)
     mask = covered[src_of.values].set_axis(grid.columns, axis=1)
-    fetched = src_of.isin(WATCHLIST_SOURCES)
+    fetched = src_of.isin(WATCHLIST_SOURCES | set(observed_only))
     if fetched.any():
         has_row = window.pivot_table(index="date", columns="series", values="value", aggfunc="size")
         has_row = has_row.reindex(index=grid.index, columns=grid.columns[fetched.values]).notna()
@@ -110,7 +129,9 @@ def score_series(
     grid = grid.where(mask)  # uncollected days -> NaN
     is_recent = grid.index >= recent_start
     recent, base = grid.loc[is_recent], grid.loc[~is_recent]
-    thin = base.notna().sum() < MIN_BASELINE_DAYS  # not enough real history to know "normal"
+    listed = src_of.isin(list(observed_only)) & ~src_of.isin(WATCHLIST_SOURCES)
+    need = np.where(listed, min_observed_days, MIN_BASELINE_DAYS)
+    thin = base.notna().sum() < need  # not enough real history to know "normal"
     grid, recent, base = grid.loc[:, ~thin], recent.loc[:, ~thin], base.loc[:, ~thin]
     if grid.empty:
         return pd.DataFrame()

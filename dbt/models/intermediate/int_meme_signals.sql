@@ -12,5 +12,5 @@ union all
 
 select signal_date, 'mastodon', 'memes_formats', tag, max(accounts)::double, max(accounts)::bigint
 from {{ ref('stg_mastodon_tags') }}
-where accounts > 0
+-- zeros are kept: each fetch reports the tag's last 7 days, so a 0 is a known quiet day, not a missing one
 group by all
