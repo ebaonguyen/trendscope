@@ -19,8 +19,8 @@
 
 ## Completion report
 - Changed: new meme candidate step and marts, datacheck fix, daily report-only data check, docs.
-- Tested: `verify.py` quick (177 passed), data (0 errors), pipeline, e2e, regress (identical) -> all pass.
+- Tested (command -> result): `verify.py` quick (177 passed), data (0 errors), pipeline, e2e, regress (identical) -> all pass.
 - Failed: nothing outstanding.
-- Not tested: the GitHub workflow step itself, which only runs on GitHub after merge.
+- Not tested (and why): the GitHub workflow step itself, which only runs on GitHub after merge.
 - Risks: rules were adjusted while looking at Dec 17-22; a failure in the new step would mark the daily run failed, though data is still committed.
 - Human approval needed: merge.
