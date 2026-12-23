@@ -155,6 +155,9 @@ def score_series(
     if "docs" in df:
         docs = window[window["date"] >= recent_start].groupby("series")["docs"].sum()
         out["recent_docs"] = docs.reindex(out.index).fillna(0).astype(int)
+        if "texts" in df:  # distinct texts per day, summed: copies made on the same day count once
+            texts = window[window["date"] >= recent_start].groupby("series")["texts"].sum(min_count=1)
+            out["text_share"] = (texts.reindex(out.index) / out["recent_docs"].replace(0, np.nan)).clip(upper=1)
         out["g2"] = _log_likelihood(window, grid, recent_start).reindex(out.index)
     else:
         out["recent_docs"] = np.nan

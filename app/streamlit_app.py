@@ -470,8 +470,9 @@ def page_data():
                          width="stretch", hide_index=True)
     with tab_review:
         if not rejected.empty:
-            st.markdown(f"**Rejected as generic today** ({len(rejected)}): dictionary words used neither as a name "
-                        "nor about one story. Their data is kept; thresholds are under `detection.generic_terms`.")
+            st.markdown(f"**Rejected today** ({len(rejected)}): everyday words used neither as a name nor about one story, and "
+                        "terms whose posts are mostly copies of the same text. Their data is kept; thresholds are under "
+                        "`detection.generic_terms` and `detection.copied_posts`.")
             st.dataframe(rejected[["term", "source", "rejected_reason", "emergence_score", "zscore", "recent_docs"]]
                          .sort_values("emergence_score", ascending=False),
                          width="stretch", hide_index=True, column_config={

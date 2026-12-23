@@ -228,6 +228,13 @@ detection:
     min_story_share: 0.6    # ... or if 60%+ of its posts share one of its top co-terms
     story_lift: 5.0         # a co-term must be 5x more common in the word's posts than overall
 
+  # Posts that are copies of one text (chain posts, tag spam) aren't independent evidence. A term is rejected
+  # when its recent posts have fewer than min_text_share different texts per account, with a reason.
+  copied_posts:           # experiment copied_posts_2026_12: 10 of 14 labelled-noise terms dropped, no real ones
+    enabled: true
+    sources: [bluesky, youtube, youtube_views]   # not hackernews: resubmitted titles are real interest there
+    min_text_share: 0.5
+
   # Pageview-like sources: robust z on log views (median / MAD, floored at 10% noise and Poisson noise)
   # instead of (now - before) / std, which exploded on near-zero baselines. Also used for the
   # Wikipedia top-1000 breakouts, where a day missing from the list is filled with that day's cutoff.

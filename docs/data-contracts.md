@@ -33,7 +33,8 @@ README's "Set up the API keys"; what each source watches is in `config/sources.y
 
 One row per `signal_date, source, category, term` with `value` and `docs` (dbt test
 `assert_term_signals_unique_grain`). `docs` is non-null only for post sources (distinct authors), which is how
-scoring tells text from level series. The meaning of `value` per source is in
+scoring tells text from level series. `texts` is the number of distinct texts behind those authors (null where
+the source has no text), so copied posts can be told from independent ones. The meaning of `value` per source is in
 [scoring-methodology.md](scoring-methodology.md#pipeline).
 
 ## Marts (`data/marts/`)

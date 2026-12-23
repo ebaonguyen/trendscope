@@ -1,0 +1,52 @@
+{
+ "task_id": "copied-posts",
+ "kind": "experiment",
+ "closed": "2026-12-22T08:29:01+00:00",
+ "base_commit": "ff1c8a1",
+ "agents_used": [
+  "primary"
+ ],
+ "files_changed": [
+  "app/streamlit_app.py",
+  "config/sources.yaml",
+  "data/review/missed_trends.csv",
+  "dbt/models/intermediate/int_post_terms.py",
+  "dbt/models/intermediate/int_term_daily.sql",
+  "dbt/models/intermediate/int_youtube_term_velocity.sql",
+  "dbt/models/marts/fct_term_signals.sql",
+  "docs/data-contracts.md",
+  "docs/evaluation-guide.md",
+  "docs/scoring-methodology.md",
+  "experiments/runs/copied_posts_2026_12/flags_baseline.csv",
+  "experiments/runs/copied_posts_2026_12/flags_share_30.csv",
+  "experiments/runs/copied_posts_2026_12/flags_share_50.csv",
+  "experiments/runs/copied_posts_2026_12/flags_share_50_with_hn.csv",
+  "experiments/runs/copied_posts_2026_12/flags_share_60.csv",
+  "experiments/runs/copied_posts_2026_12/flags_share_65_with_hn.csv",
+  "experiments/runs/copied_posts_2026_12/live_board.py",
+  "experiments/runs/copied_posts_2026_12/metrics.json",
+  "experiments/runs/copied_posts_2026_12/report.md",
+  "experiments/runs/copied_posts_2026_12/validation.md",
+  "experiments/specs/copied_posts_2026_12.yaml",
+  "tests/test_copied_posts.py",
+  "trendscope/features.py",
+  "trendscope/label_sheet.py",
+  "trendscope/ml/experiment.py",
+  "trendscope/ml/quality.py",
+  "trendscope/ml/score.py",
+  "trendscope/ml/scoring.py"
+ ],
+ "tests_passed": 161,
+ "tests_failed": 0,
+ "verification": "fail",
+ "unverified_reason": "datacheck crashes with the same TypeError on main (noted in PR 23 and 24); quick, pipeline, e2e and regress ran clean",
+ "backtest_completed": false,
+ "experiments": [],
+ "retries": 0,
+ "decisions": [],
+ "unresolved_issues": [],
+ "human_approval_required": true,
+ "artifacts": [
+  ".claude/tasks/completed/copied-posts/notes.md"
+ ]
+}

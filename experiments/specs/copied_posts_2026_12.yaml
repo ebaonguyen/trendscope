@@ -1,0 +1,27 @@
+# Does requiring independent texts remove false positives without losing real trends?
+id: copied_posts_2026_12
+hypothesis: >
+  Scores, the support bar and G2 count every account as independent evidence, so accounts pasting one text
+  (Bluesky chain posts) look like a new trend from a zero baseline and top the board. Rejecting terms whose
+  recent posts have fewer distinct texts than half their accounts raises label precision and ranking without
+  losing terms labelled real.
+# The audit already showed the copies in these 27 days, so this measures the size of the effect in-sample.
+# The threshold is checked for sensitivity (0.3-0.6); YouTube, not scored yet, is the unseen check.
+primary_metric: precision                     # real / marked over flagged, labelled terms
+guardrails: [recall_labelled, hold_rate, rank_auc]   # recall must not drop; hold_rate not by more than 5 points
+# Run before copied_posts was switched on in config/sources.yaml. To repeat it, set enabled: false there first.
+start: 2026-11-24
+end: 2026-12-20
+horizon: 7
+variants:
+  - name: baseline
+  - name: share_30
+    detection: {copied_posts: {enabled: true, min_text_share: 0.3}}
+  - name: share_50
+    detection: {copied_posts: {enabled: true, min_text_share: 0.5}}
+  - name: share_60
+    detection: {copied_posts: {enabled: true, min_text_share: 0.6}}
+  - name: share_50_with_hn
+    detection: {copied_posts: {enabled: true, min_text_share: 0.5, sources: [bluesky, youtube, youtube_views, hackernews]}}
+  - name: share_65_with_hn
+    detection: {copied_posts: {enabled: true, min_text_share: 0.65, sources: [bluesky, youtube, youtube_views, hackernews]}}

@@ -27,7 +27,7 @@ def _read(sql: str, params: list | None = None) -> pd.DataFrame:
 
 
 def load_signals() -> pd.DataFrame:
-    df = _read("select signal_date as date, source, category, term, value, docs from fct_term_signals")
+    df = _read("select signal_date as date, source, category, term, value, docs, texts from fct_term_signals")
     df["date"] = pd.to_datetime(df["date"]).dt.date
     return df
 
@@ -65,7 +65,7 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict,
     overrides = cfg.get("source_overrides", {})
     level = _level_args(cfg)
     text = sig[sig["docs"].notna()]
-    ts = sig[sig["docs"].isna()].drop(columns="docs")
+    ts = sig[sig["docs"].isna()].drop(columns=["docs", "texts"], errors="ignore")
     parts = [scoring.score_series(text, as_of, cfg["recent_days"], cfg["baseline_days"], cfg["min_recent_docs"])]
     special = [s for s in overrides if "recent_days" in overrides[s]]
     for src in special:  # sources with their own "now" window
@@ -75,7 +75,8 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict,
                                       **level))
     scores = pd.concat([p for p in parts if not p.empty] or [pd.DataFrame()], ignore_index=True)
     scores = _source_filters(scores, overrides)
-    return quality.flag_generic_terms(scores, posts, as_of, cfg["recent_days"], cfg.get("generic_terms")), status
+    scores = quality.flag_generic_terms(scores, posts, as_of, cfg["recent_days"], cfg.get("generic_terms"))
+    return quality.flag_copied_posts(scores, cfg.get("copied_posts")), status
 
 
 def filter_posts(cfg: dict, since: date) -> pd.DataFrame | None:
@@ -123,7 +124,7 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
 
 
 REJECTED_COLS = ["as_of", "term", "source", "category", "rejected_reason", "generic_zipf", "name_share",
-                 "story_share", "story_terms", "emergence_score", "zscore", "velocity", "recent_docs"]
+                 "story_share", "story_terms", "text_share", "emergence_score", "zscore", "velocity", "recent_docs"]
 
 
 def _write_rejected(scores: pd.DataFrame, as_of: date) -> None:
