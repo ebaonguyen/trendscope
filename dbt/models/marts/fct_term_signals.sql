@@ -1,7 +1,7 @@
 -- One tidy daily signal table for the ML step, one row per date/source/category/term:
 --   text share of posts (Reddit, HN, Bluesky, YouTube), YouTube view velocity (log-scaled),
 --   game players/viewers/chart positions (Steam, Twitch, Roblox), meme templates (Imgflip),
---   trending hashtags (Mastodon), media/app/search charts, Wikipedia pageviews, Google Trends interest
+--   media/app/search charts, Wikipedia pageviews, Google Trends interest
 --   and GDELT news article counts.
 -- texts: distinct texts behind docs (post sources only), so copied posts can be told from independent ones
 select signal_date, source, category, term, value, docs, texts

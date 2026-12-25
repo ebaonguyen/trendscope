@@ -12,7 +12,6 @@
   trakt             TRAKT_CLIENT_ID     trending movies + shows                    people watching now
   lastfm            LASTFM_API_KEY      top tracks (country) + top artists         rank
   bluesky_trending  none                Bluesky trending topics (by topic category) posts in the topic
-  mastodon_links    none                news links shared most on Mastodon         accounts sharing it (~2 days)
   polymarket        none                prediction markets by 24h volume, per tag  USD traded in 24h
   nyt               NYT_API_KEY         New York Times most viewed articles (1d)   rank
 
@@ -178,30 +177,6 @@ def bluesky_trending(c: dict) -> list[dict]:
     return rows
 
 
-def mastodon_links(c: dict) -> list[dict]:
-    """News links shared most on Mastodon (public /api/v1/trends/links, no key, 20 per page).
-
-    value = distinct accounts that shared the link today plus yesterday (history[0] is today so far).
-    """
-    rows = []
-    for instance in c.get("mastodon_instances") or ["mastodon.social"]:
-        links = []
-        for offset in (0, 20):
-            page = get_json(f"https://{instance}/api/v1/trends/links", params={"limit": 20, "offset": offset})
-            if not isinstance(page, list):
-                break
-            links += page
-            if len(page) < 20:
-                break
-        for i, link in enumerate(links[: c["size"]], start=1):
-            hist = link.get("history") or []
-            accounts = sum(int(h.get("accounts") or 0) for h in hist[:2])
-            rows.append(_row("mastodon_links", instance, i, (link.get("title") or "").strip(),
-                             link.get("provider_name") or None, float(accounts) if accounts else None,
-                             link.get("url"), link.get("image"), SOCIETY))
-    return rows
-
-
 def polymarket(c: dict) -> list[dict]:
     """Open Polymarket events with the most money traded in the last 24h, per tag (public Gamma API, no key).
 
@@ -236,7 +211,7 @@ def nyt(c: dict) -> list[dict]:
 
 
 COLLECTORS = [apple, anilist, openlibrary, google_trending, google_trending_categories, tmdb, trakt, lastfm,
-              bluesky_trending, mastodon_links, polymarket, nyt]
+              bluesky_trending, polymarket, nyt]
 
 
 def ingest() -> pd.DataFrame:

@@ -22,7 +22,7 @@ candidate_topics(): formats ("steal a ..."), big games (1,000+ players), title p
                         │
 stg_posts ──────────► post_mentions(): whole-word matches (plus #joinedform), Roblox marker, tracked titles named
 fct_term_signals,  ─► level_matches(): Wikipedia (watchlist + top 1000), Google Trends, GDELT, charts, Steam, Twitch,
-stg_wiki_top           Mastodon tags whose name is the topic
+stg_wiki_top           a series whose name is the topic
 trend_scores ───────► (velocity of matched series, reused from production scoring)
                         │
                         ▼
@@ -65,7 +65,7 @@ Per platform family (`family_evidence`):
   word (`roblox_markers`: roblox, robux, #robloxshorts, ...) or a tracked game's title. For a game topic, its own
   title doesn't count as context. Roblox-context posts show Roblox culture travelling (YouTube Roblox creators),
   not independent interest. A family counts with `min_independent_authors`+ independent accounts.
-* **Levels** (Wikipedia, GDELT, Google Trends, charts, Steam, Twitch, Mastodon tags): a series whose normalized
+* **Levels** (Wikipedia, GDELT, Google Trends, charts, Steam, Twitch): a series whose normalized
   name is the topic, or contains it as whole words (multi-word topics, and rare single words outside the
   Wikipedia top-1000 list, which is full of surnames). Wikipedia, GDELT and media charts are **knowledge**
   families: an established name outside any one social platform.

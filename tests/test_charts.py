@@ -13,7 +13,7 @@ def test_charts_keep_keyless_sources_and_skip_missing_keys(monkeypatch):
     def fake_get_json(url, params=None, json=None, **_):
         if "apple.com" in url:
             return {"feed": {"results": [{"name": "Song A", "artistName": "X", "url": "u", "artworkUrl100": "i"}]}}
-        if any(h in url for h in ("bsky.app", "mastodon", "polymarket")):
+        if any(h in url for h in ("bsky.app", "polymarket")):
             return []
         if "anilist" in url:
             assert json["variables"]["n"] == 50
@@ -95,23 +95,6 @@ def test_bluesky_trending_maps_categories_and_skips_unmapped(monkeypatch):
     assert got == [("media_entertainment", 1, "Dune: Part Three hits theaters", 332.0,
                     "https://bsky.app/profile/did:plc:x/feed/abc"),
                    ("society", 1, "Epstein files release", 4471.0, "https://bsky.app/f/2")]
-
-
-def test_mastodon_links_sum_two_days_of_accounts(monkeypatch):
-    link = {"title": " Story ", "provider_name": "PBS News", "url": "https://pbs.org/a",
-            "history": [{"day": "2", "uses": "113", "accounts": "110"}, {"day": "1", "uses": "3", "accounts": "3"},
-                        {"day": "0", "uses": "50", "accounts": "50"}]}
-    calls = []
-
-    def fake_get_json(url, params=None, **_):
-        calls.append(params["offset"])
-        return [link]  # a short page: no second request
-
-    monkeypatch.setattr(charts, "get_json", fake_get_json)
-    rows = charts.mastodon_links({"size": 50})
-    assert calls == [0]
-    assert (rows[0]["title"], rows[0]["creator"], rows[0]["value"], rows[0]["category"]) == \
-        ("Story", "PBS News", 113.0, "society")
 
 
 def test_polymarket_ranks_per_tag(monkeypatch):

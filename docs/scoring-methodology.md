@@ -83,7 +83,7 @@ No cap is applied: the bound comes from the floors (|z| ≤ ln(ratio) / 0.10).
    then `config/aliases.txt` (curated renamings, e.g. "gta 6 = gta vi"). Best series gives term/category/cooling
    and the explain columns; v, z, docs, new are maxima.
 3. **Corroboration:** `n_sources_agree` = independent source *families* (`SOURCE_FAMILIES`: youtube + youtube_views,
-   bluesky + bluesky_trending, mastodon + mastodon_links, steam players + charts, wikipedia + top, Google Trends +
+   bluesky + bluesky_trending, steam players + charts, wikipedia + top, Google Trends +
    trending count once) with a qualifying series at z > `confirm_min_zscore` (2); `confirm_by: sources` is the old
    distinct-source count. `trend_score = max E × confirm_mult`, `confirm_mult = 1 + 0.25·max(n − 1, 0)`.
    `confirmed_by` lists each agreeing series as `source: 'term' (direct | normalized | alias, z)`.
