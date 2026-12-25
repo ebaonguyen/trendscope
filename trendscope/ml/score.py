@@ -64,15 +64,17 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict,
     sig, status = quality.clean_signals(sig, as_of, cfg["recent_days"])
     overrides = cfg.get("source_overrides", {})
     level = _level_args(cfg)
+    listed = scoring.list_args(cfg)
     text = sig[sig["docs"].notna()]
     ts = sig[sig["docs"].isna()].drop(columns=["docs", "texts"], errors="ignore")
-    parts = [scoring.score_series(text, as_of, cfg["recent_days"], cfg["baseline_days"], cfg["min_recent_docs"])]
+    parts = [scoring.score_series(text, as_of, cfg["recent_days"], cfg["baseline_days"], cfg["min_recent_docs"],
+                                  **listed)]
     special = [s for s in overrides if "recent_days" in overrides[s]]
     for src in special:  # sources with their own "now" window
         parts.append(scoring.score_series(ts[ts["source"] == src], as_of, overrides[src]["recent_days"],
                                           cfg["baseline_days"], **level))
     parts.append(scoring.score_series(ts[~ts["source"].isin(special)], as_of, cfg["recent_days"], cfg["baseline_days"],
-                                      **level))
+                                      **listed, **level))
     scores = pd.concat([p for p in parts if not p.empty] or [pd.DataFrame()], ignore_index=True)
     scores = _source_filters(scores, overrides)
     scores = quality.flag_generic_terms(scores, posts, as_of, cfg["recent_days"], cfg.get("generic_terms"))
@@ -146,7 +148,7 @@ def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
     board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
     posts = load_posts(as_of - timedelta(days=cfg["recent_days"] + 3))
     hits = _posts_per_term(board, posts)
-    board = merge_fragments(board, hits)
+    board = merge_fragments(board, hits, cfg.get("same_story"))
     board["gt_confirmed"] = pd.NA
     if cfg.get("confirm_with_google_trends") and not board.empty:
         board = _confirm_with_google_trends(board, as_of, cfg)
@@ -389,26 +391,40 @@ FRAGMENT_OVERLAP = 0.8  # share of a term's posts that also mention a higher-ran
 FRAGMENT_MIN_POSTS = 5
 
 
-def merge_fragments(board: pd.DataFrame, hits: dict[str, list]) -> pd.DataFrame:
+def merge_fragments(board: pd.DataFrame, hits: dict[str, list], same_story: dict | None = None) -> pd.DataFrame:
     """One row per phrase: drop a term when most of its posts also mention a higher-ranked term.
 
     "how pinterest sees me: character, aesthetic, plushie, colour" used to fill five rows
     ("pinterest sees", "sees character", "character aesthetic", ...). The kept term lists the
-    dropped ones in `variants`. Terms without posts (Wikipedia, Google Trends) are never merged.
+    dropped ones in `variants`. With same_story (`detection.same_story`), a term also joins a story when it
+    shares min_shared of the smaller term's posts and min_own of its own posts with any term already in it:
+    "golmaal review" and "reaction golmaal" are one trailer though neither contains the other. min_own keeps a
+    broad term ("anthropic") that a narrow one ("opus") only partly explains. Terms without posts (Wikipedia, Google Trends) are never merged.
     """
     if board.empty:
         return board.assign(variants=pd.Series(dtype=object))
-    kept, variants = [], {}
+    s = same_story if same_story and same_story.get("enabled") else None
+    kept, variants, members = [], {}, {}
+
+    def joins(mine: set, term: str) -> bool:
+        other = set(hits.get(term, []))
+        shared = len(mine & other)
+        return (len(other) >= FRAGMENT_MIN_POSTS and shared >= s.get("min_shared", 0.6) * min(len(mine), len(other))
+                and shared >= s.get("min_own", 0.4) * len(mine))
+
     for term in board.sort_values("trend_score", ascending=False)["term"]:
         mine = set(hits.get(term, []))
         home = None
         if len(mine) >= FRAGMENT_MIN_POSTS:
             home = next((k for k in kept if len(mine & set(hits.get(k, []))) >= FRAGMENT_OVERLAP * len(mine)), None)
+            if home is None and s:
+                home = next((k for k in kept if any(joins(mine, t) for t in members[k])), None)
         if home is None:
             kept.append(term)
-            variants[term] = []
+            variants[term], members[term] = [], [term]
         else:
             variants[home].append(term)
+            members[home].append(term)
     out = board[board["term"].isin(kept)].copy()
     out["variants"] = out["term"].map(variants)
     return out.reset_index(drop=True)

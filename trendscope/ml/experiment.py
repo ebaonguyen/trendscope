@@ -39,7 +39,8 @@ RUNS_DIR = REPO_DIR / "experiments" / "runs"
 CACHE_DIR = Path(os.environ.get("TRENDSCOPE_CACHE", ROOT / ".cache")) / "experiments"
 # Config keys that change the cached scores. Everything else (copied-post check, leaderboard gates, top_k) is
 # applied after the cache, so variants of it re-run in seconds.
-SCORE_KEYS = ("recent_days", "baseline_days", "min_recent_docs", "source_overrides", "generic_terms", "level_scoring")
+SCORE_KEYS = ("recent_days", "baseline_days", "min_recent_docs", "source_overrides", "generic_terms", "level_scoring",
+              "list_sources")
 # Code that decides the scores; a change to any of these invalidates the cache.
 SCORE_CODE = ("ml/scoring.py", "ml/score.py", "ml/quality.py", "features.py")
 SPIKE_SHARE = 2 / 3  # a flag whose largest recent day carries over this share of the window is a spike
@@ -116,6 +117,7 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, tra
     score_cfg = json.dumps({k: cfg.get(k) for k in SCORE_KEYS}, sort_keys=True, default=str)
     key_base = (f"{data_key or _fingerprint(sig)}-{_fetches_key(fetches)}-{_code_fingerprint()}-"
                 f"{hashlib.sha256(score_cfg.encode()).hexdigest()[:12]}")
+    row_days = scoring.WATCHLIST_SOURCES | scoring.list_args(cfg).get("observed_only", frozenset())
     rows = []
     posts = None
     for as_of in days:
@@ -154,7 +156,7 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, tra
             spike = float(window.max() / window.sum()) if window.sum() > 0 else None
             held = pd.NA
             if complete and len(s):
-                cdays = s.index if t["source"] in scoring.WATCHLIST_SOURCES else covered.index[covered[t["source"]]]
+                cdays = s.index if t["source"] in row_days else covered.index[covered[t["source"]]]
                 held = backtest._held(s, cdays, as_of - timedelta(days=recent - 1), as_of, horizon,
                                       cfg["baseline_days"])
             after = s[s.index >= as_of - timedelta(days=cfg["baseline_days"])]
