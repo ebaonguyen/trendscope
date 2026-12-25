@@ -28,7 +28,7 @@ SPREAD_LABELS = {"adopted_by_roblox": "Roblox is adopting it", "spreading_beyond
 PLATFORM_LABELS = {"youtube": "YouTube", "bluesky": "Bluesky", "hackernews": "Hacker News", "reddit": "Reddit",
                    "wikipedia": "Wikipedia", "google_search": "Google search", "gdelt": "GDELT news",
                    "anilist": "AniList", "tmdb": "TMDB", "steam": "Steam", "twitch_viewers": "Twitch",
-                   "mastodon": "Mastodon", "imgflip": "Imgflip", "roblox": "Roblox"}
+                   "imgflip": "Imgflip", "roblox": "Roblox"}
 
 
 def scope_label(scope: str) -> str:

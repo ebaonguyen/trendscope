@@ -168,10 +168,10 @@ def test_normalize_term_handles_cross_source_naming():
 
 
 def test_legit_cross_platform_confirmation_is_explained():
-    board = scoring.leaderboard(_rows(["internet friends", "#internetfriends"], ["hackernews", "mastodon"]))
+    board = scoring.leaderboard(_rows(["internet friends", "#internetfriends"], ["hackernews", "bluesky"]))
     r = board.set_index("term").loc["internet friends"]
     assert r["n_sources_agree"] == 2 and r["trend_score"] == pytest.approx(50.0)
-    assert any("mastodon: '#internetfriends' (normalized" in c for c in r["confirmed_by"])
+    assert any("bluesky: '#internetfriends' (normalized" in c for c in r["confirmed_by"])
     assert any("(direct" in c for c in r["confirmed_by"])
     assert r["confidence"] == "high"
 

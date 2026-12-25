@@ -31,25 +31,25 @@ SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00
                  "google_trends": "#6a4ce2", "bluesky": "#ee7fac", "youtube": "#ec4647",
                  "youtube_views": "#008a17", "steam_players": "#f2a600", "steam_charts": "#f2a600",
                  "twitch_viewers": "#6a4ce2", "roblox_players": "#ec4647", "imgflip": "#f47230",
-                 "mastodon": "#257de0", "tmdb": "#01b4e4", "trakt": "#ed1c24", "lastfm": "#b90000",
+                 "tmdb": "#01b4e4", "trakt": "#ed1c24", "lastfm": "#b90000",
                  "apple_music": "#fa2d48", "apple_podcasts": "#9933cc", "apple_apps": "#0d96f6",
                  "anilist": "#02a9ff", "openlibrary": "#7a5c3e", "google_trending": "#34a853",
-                 "gdelt": "#7a5c3e", "bluesky_trending": "#0a7aff", "mastodon_links": "#6364ff",
+                 "gdelt": "#7a5c3e", "bluesky_trending": "#0a7aff",
                  "polymarket": "#2e5cff", "nyt": "#121212"}
 # Sources that share a hue get a line style too, so color is never the only cue.
 SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash", "roblox_players": "dot", "imgflip": "dash",
-               "mastodon": "dash", "trakt": "dash", "lastfm": "dot", "apple_podcasts": "dash",
-               "anilist": "dot", "gdelt": "dash", "bluesky_trending": "dot", "mastodon_links": "dot",
+               "trakt": "dash", "lastfm": "dot", "apple_podcasts": "dash",
+               "anilist": "dot", "gdelt": "dash", "bluesky_trending": "dot",
                "polymarket": "dash"}
 SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia",
                  "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube Shorts",
                  "youtube_views": "YouTube views", "steam_players": "Steam players",
                  "steam_charts": "Steam charts", "twitch_viewers": "Twitch viewers",
-                 "roblox_players": "Roblox players", "imgflip": "Imgflip templates", "mastodon": "Mastodon hashtags",
+                 "roblox_players": "Roblox players", "imgflip": "Imgflip templates",
                  "tmdb": "TMDB", "trakt": "Trakt", "lastfm": "Last.fm", "apple_music": "Apple Music",
                  "apple_podcasts": "Apple Podcasts", "apple_apps": "App Store", "anilist": "AniList",
                  "openlibrary": "Open Library", "google_trending": "Google Trending now",
-                 "gdelt": "GDELT news", "bluesky_trending": "Bluesky trending", "mastodon_links": "Mastodon news links",
+                 "gdelt": "GDELT news", "bluesky_trending": "Bluesky trending",
                  "polymarket": "Polymarket", "nyt": "NYT most viewed"}
 SERIES_1 = "#257de0"
 
@@ -86,7 +86,7 @@ COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube":
                 "hackernews": "HN stories", "wikipedia": "Wikipedia pageview days", "wikipedia_top": "Wikipedia top-article rows",
                 "google_trends": "Google Trends points", "steam": "Steam game-days", "twitch": "Twitch game-days",
                 "youtube_view_snapshots": "YouTube view snapshots", "roblox": "Roblox game-days",
-                "imgflip": "Imgflip template-days", "mastodon": "Mastodon hashtag-days",
+                "imgflip": "Imgflip template-days",
                 "gdelt": "GDELT news term-days",
                 **{s: f"{SOURCE_LABELS[s]} chart rows" for s in CHART_SOURCES}}
 
@@ -145,25 +145,16 @@ def show_shorts():
 
 def show_memes():
     img = memes[memes["source"] == "imgflip"] if not memes.empty else memes
-    tags = memes[memes["source"] == "mastodon"] if not memes.empty else memes
     st.caption("Catchphrases and video formats (e.g. \"in this town\") are found as phrases in YouTube Shorts, "
                "Bluesky and Reddit posts. Add phrases to always track in config/phrases.txt.")
-    c1, c2 = st.columns(2)
     if not img.empty:
-        c1.markdown("**Imgflip top templates** (most captioned, last 30 days)")
-        c1.dataframe(img[["rank", "item", "change", "value", "url"]], width="stretch", hide_index=True,
+        st.markdown("**Imgflip top templates** (most captioned, last 30 days)")
+        st.dataframe(img[["rank", "item", "change", "value", "url"]], width="stretch", hide_index=True,
                      column_config={"item": "template",
                                     "change": st.column_config.NumberColumn("places climbed (7d)", format="%+d",
                                                                             help="Empty = new on the chart, or no earlier snapshot yet"),
                                     "value": st.column_config.NumberColumn("captions (all time)", format="%d"),
                                     "url": st.column_config.LinkColumn("image", display_text="view")})
-    if not tags.empty:
-        c2.markdown("**Mastodon trending hashtags** (accounts using it, latest full day)")
-        c2.dataframe(tags[["rank", "item", "value", "change", "url"]], width="stretch", hide_index=True,
-                     column_config={"item": "hashtag",
-                                    "value": st.column_config.NumberColumn("accounts", format="%d"),
-                                    "change": st.column_config.NumberColumn("vs prior 6 days", format="percent"),
-                                    "url": st.column_config.LinkColumn("link", display_text="open")})
 
 
 def show_games():
@@ -456,7 +447,7 @@ def page_data():
                 "usual_rows": st.column_config.NumberColumn("usual (median of last 14 runs)", format="%d"),
                 "last_data": "last data"})
         st.caption("New sources warm up for 10 days of data before their trends are scored. "
-                   "Mastodon returns a week of history on its first run; YouTube, Steam, Twitch, Roblox and Imgflip "
+                   "YouTube, Steam, Twitch, Roblox and Imgflip "
                    "can't look back, so they need about 10 daily runs.")
         if not status.empty:
             st.dataframe(status.assign(source=status["source"].replace(SOURCE_LABELS))

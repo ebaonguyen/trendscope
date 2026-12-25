@@ -9,7 +9,7 @@ AS_OF = date(2026, 12, 31)
 LISTS = {"observed_only": scoring.LIST_SOURCES}
 
 
-def _sig(rows: dict[str, dict[int, float]], source="mastodon"):
+def _sig(rows: dict[str, dict[int, float]], source="imgflip"):
     """term -> {days ago: value}"""
     out = [(AS_OF - timedelta(days=ago), source, "c", term, float(v), int(v))
            for term, days in rows.items() for ago, v in days.items()]
@@ -46,8 +46,8 @@ def test_other_sources_still_read_a_missing_day_as_zero():
 
 def test_list_args_follow_the_switch():
     assert scoring.list_args({}) == {} and scoring.list_args({"list_sources": {"enabled": False}}) == {}
-    a = scoring.list_args({"list_sources": {"enabled": True, "sources": ["mastodon"], "min_baseline_days": 9}})
-    assert a == {"observed_only": frozenset({"mastodon"}), "min_observed_days": 9}
+    a = scoring.list_args({"list_sources": {"enabled": True, "sources": ["imgflip"], "min_baseline_days": 9}})
+    assert a == {"observed_only": frozenset({"imgflip"}), "min_observed_days": 9}
 
 
 ON = {"enabled": True, "min_shared": 0.6, "min_own": 0.4}

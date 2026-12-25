@@ -339,7 +339,7 @@ def profile(texts, skip: set[str], k: int, min_df: int = 2) -> tuple[set[str], f
 
 
 def level_matches(levels: pd.DataFrame, topics: list[str], s: dict | None = None) -> pd.DataFrame:
-    """Non-post series (Wikipedia, Google Trends, GDELT, charts, Steam, Mastodon tags) whose name is the topic.
+    """Non-post series (Wikipedia, Google Trends, GDELT, charts, Steam) whose name is the topic.
 
     Same key after normalization (match_key, so aliases count), or the topic as whole words inside a longer name:
     multi-word topics ("attack on titan" in "Attack on Titan: The Final Season") and rare single words ("huss" in

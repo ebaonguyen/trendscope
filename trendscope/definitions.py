@@ -21,7 +21,6 @@ from .ingest import (
     google_trends,
     hackernews,
     imgflip,
-    mastodon,
     reddit,
     roblox,
     steam,
@@ -131,12 +130,6 @@ def roblox_games(context):
           description="Imgflip's top meme templates by recent captions (no key).")
 def imgflip_templates(context):
     return _land(context, "imgflip_templates", imgflip.ingest)
-
-
-@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
-          description="Mastodon trending hashtags with 7 days of history (no key).")
-def mastodon_tags(context):
-    return _land(context, "mastodon_tags", mastodon.ingest)
 
 
 @dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
@@ -260,9 +253,9 @@ def games_rising(context) -> pd.DataFrame:
     return df
 
 
-@dg.asset(deps=["stg_imgflip_templates", "stg_mastodon_tags", "stg_roblox_games"],
+@dg.asset(deps=["stg_imgflip_templates", "stg_roblox_games"],
           group_name="ml", compute_kind="python",
-          description="Today's top meme templates, Mastodon hashtags and Roblox games (shown while they warm up).")
+          description="Today's top meme templates and Roblox games (shown while they warm up).")
 def memes_now(context) -> pd.DataFrame:
     df = score.memes_now()
     context.add_output_metadata({"rows": len(df)})
@@ -320,7 +313,7 @@ score_job = dg.define_asset_job("score_only", selection=dg.AssetSelection.groups
 
 defs = dg.Definitions(
     assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
-            imgflip_templates, mastodon_tags, wiki_pageviews, wiki_top, gtrends, gdelt_news,
+            imgflip_templates, wiki_pageviews, wiki_top, gtrends, gdelt_news,
             dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, youtube_rising_terms, source_counts, games_now, games_rising,
             memes_now, media_charts, charts_now, term_visuals, trend_scope],
     asset_checks=[leaderboard_not_empty],

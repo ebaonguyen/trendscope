@@ -34,8 +34,6 @@ sources:
         description: Roblox experiences with live players (explore API charts plus a watchlist), visits, favorites, creation date, and (since Dec 21 2026) creator, genre and description.
       - name: imgflip_templates
         description: Imgflip's top meme templates (by captions in the last 30 days), one snapshot per run.
-      - name: mastodon_tags
-        description: Mastodon trending hashtags with 7 days of uses/accounts history per fetch.
       - name: wiki_pageviews
         description: Daily Wikipedia pageviews for watchlist articles. Overlapping windows across runs.
       - name: wiki_top

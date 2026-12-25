@@ -36,7 +36,7 @@ COVERED_SHARE = 0.25     # a day counts as collected if the source has >= 25% of
 WATCHLIST_SOURCES = {"wikipedia", "google_trends", "gdelt"}
 # Sources that only report the day's top N (trending tags and searches, store and media charts, most-played
 # games). A missing day means "not in the list", not 0: scoring it as 0 makes every newcomer an explosion.
-LIST_SOURCES = {"mastodon", "imgflip", "steam_players", "steam_charts", "twitch_viewers", "roblox_players",
+LIST_SOURCES = {"imgflip", "steam_players", "steam_charts", "twitch_viewers", "roblox_players",
                 *CHART_SOURCES}
 # emergence_score blend. An IsolationForest outlier flag used to add 0.10; it was refit on each
 # day's small batch, so it moved with whatever else was scored, and dropping it changed no board
@@ -305,7 +305,6 @@ def fill_censored(top: pd.DataFrame) -> pd.DataFrame:
 SOURCE_FAMILIES = {
     "youtube": "youtube", "youtube_views": "youtube",
     "bluesky": "bluesky", "bluesky_trending": "bluesky",
-    "mastodon": "mastodon", "mastodon_links": "mastodon",
     "steam_players": "steam", "steam_charts": "steam",
     "wikipedia": "wikipedia", "wikipedia_top": "wikipedia",
     "google_trends": "google_search", "google_trending": "google_search",
