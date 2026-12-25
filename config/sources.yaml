@@ -29,7 +29,7 @@ categories:
 
   # Catchphrases and video formats (e.g. the Roblox "in this town" format). `phrases: true` also
   # counts 3-4 word phrases and "quoted phrases" in this category's posts, stopwords included.
-  # Imgflip templates and Mastodon trending hashtags land here too (see `memes:` below).
+  # Imgflip templates land here too.
   memes_formats:
     phrases: true
     subreddits: [MemeTemplatesOfficial, MemeEconomy, RobloxMemes]
@@ -105,12 +105,6 @@ games:
     min_players: {steam: 200, roblox: 500}
     established_players: {steam: 20000, roblox: 50000}
 
-# Meme sources for the memes_formats category (no keys needed). Imgflip has no settings.
-memes:
-  mastodon:
-    instances: [mastodon.social]          # each instance has its own trending list
-    max_tags: 40                          # 20 per request
-
 # Meme candidates (trendscope/ml/memes.py): phrases spreading across accounts and categories, listed beside the
 # leaderboard with a reason for every rejection. Never changes the leaderboard or `detection`.
 # How each rule was chosen and how well it's supported: docs/meme-candidates.md.
@@ -135,8 +129,8 @@ meme_candidates:
 # Daily "what's hot" charts (trendscope/ingest/charts.py). Movies, TV, music, podcasts, anime and books
 # go to media_entertainment, App Store apps to apps, Google "Trending now" searches to search_trends
 # (plus per-category Trending now lists mapped below).
-# Society/news charts (Bluesky trending, Mastodon news links, Polymarket, NYT most viewed) go to society.
-# Keyless: Apple charts, AniList, Open Library, Google Trending, Bluesky trending, Mastodon links, Polymarket.
+# Society/news charts (Bluesky trending, Polymarket, NYT most viewed) go to society.
+# Keyless: Apple charts, AniList, Open Library, Google Trending, Bluesky trending, Polymarket.
 # Optional keys: TMDB, Trakt, Last.fm, NYT.
 charts:
   size: 50                       # items per chart
@@ -156,7 +150,6 @@ charts:
   # except NYT. Each is a "trending right now" list, so items rarely repeat for long: they show in the
   # Charts tab as today's picture and only score once the same title stays on a list for days.
   #   bluesky_trending: Bluesky's Trending topics (25, with category, status and post count)
-  #   mastodon_links:   news links shared most on Mastodon, value = accounts sharing in ~2 days
   #   polymarket:       open prediction markets with the most money traded in 24h, per tag
   #   nyt:              New York Times most viewed articles, last day (needs NYT_API_KEY)
   # Bluesky category -> our category; unlisted categories (e.g. sports) are skipped. Set one to null to drop it.
@@ -167,7 +160,6 @@ charts:
     entertainment: media_entertainment
     video-games: games
     science-tech: tech_news
-  mastodon_instances: [mastodon.social]
   # Polymarket tag slug -> our category. Other slugs: crypto, sports, tech, world, elections, ...
   polymarket_tags:
     politics: society
@@ -248,6 +240,21 @@ detection:
     min_observations: 3
     min_story_share: 0.6    # ... or if 60%+ of its posts share one of its top co-terms
     story_lift: 5.0         # a co-term must be 5x more common in the word's posts than overall
+
+  # Sources that only report the day's top N (trending hashtags and searches, charts, most-played games).
+  # A term missing from the list is unknown, not 0, so it needs 14 observed baseline days (each weekday
+  # twice: #caturday and weekend player peaks come back every week) before it's scored.
+  # sources: defaults to scoring.LIST_SOURCES.
+  list_sources:
+    enabled: true
+    min_baseline_days: 14
+
+  # One row per story: a term joins a higher-ranked one when they share 60% of the smaller term's posts and 40% of
+  # its own. The leading term lists the others as variants.
+  same_story:
+    enabled: true
+    min_shared: 0.6
+    min_own: 0.4
 
   # Posts that are copies of one text (chain posts, tag spam) aren't independent evidence. A term is rejected
   # when its recent posts have fewer than min_text_share different texts per account, with a reason.
