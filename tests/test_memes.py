@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 from trendscope import features
-from trendscope.ingest import imgflip, mastodon, roblox
+from trendscope.ingest import imgflip, roblox
 from trendscope.ml import quality, scoring
 
 AS_OF = date(2026, 12, 14)
@@ -90,26 +90,6 @@ def test_imgflip_ranks_templates(monkeypatch):
 def test_imgflip_failure_gives_no_rows(monkeypatch):
     monkeypatch.setattr(imgflip, "get_json", lambda url, **_: None)
     assert imgflip.ingest().empty
-
-
-def test_mastodon_flattens_history_and_pages(monkeypatch):
-    monkeypatch.setattr(mastodon, "_cfg", lambda: {"instances": ["mastodon.social"], "max_tags": 40})
-    calls = []
-
-    def fake_get_json(url, params=None, **_):
-        calls.append(params["offset"])
-        if params["offset"] == 0:
-            return [{"name": f"Tag{i}", "history": [{"day": "1765670400", "uses": "13", "accounts": "10"},
-                                                     {"day": "1765584000", "uses": "4", "accounts": "3"}]}
-                    for i in range(mastodon.PAGE)]
-        return [{"name": "InThisTown", "history": [{"day": "1765670400", "uses": "50", "accounts": "40"}]}]
-
-    monkeypatch.setattr(mastodon, "get_json", fake_get_json)
-    df = mastodon.ingest()
-    assert calls == [0, 20]
-    assert len(df) == 2 * mastodon.PAGE + 1
-    row = df[df["tag"] == "inthistown"].iloc[0]
-    assert row["accounts"] == 40 and row["uses"] == 50 and str(row["date"]) == "2025-12-14"
 
 
 def test_roblox_keeps_best_player_count_per_game(monkeypatch):

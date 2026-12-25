@@ -36,16 +36,13 @@ models:
                 values: [steam_players, twitch_viewers, steam_charts, roblox_players]
 
   - name: int_meme_signals
-    description: Imgflip template chart positions and Mastodon trending hashtags (memes_formats).
+    description: Imgflip template chart positions (memes_formats).
     columns:
       - name: source
         data_tests:
           - accepted_values:
               arguments:
-                values: [imgflip, mastodon]
-
-  - name: stg_mastodon_tags
-    description: Trending hashtags per day, latest fetch per instance, summed across instances.
+                values: [imgflip]
 
   - name: int_chart_signals
     description: Movies, TV, music, podcasts, anime, books, apps, trending searches and society/news charts as daily signals.
@@ -55,7 +52,7 @@ models:
           - accepted_values:
               arguments:
                 values: [apple_music, apple_podcasts, apple_apps, anilist, openlibrary, google_trending, tmdb, trakt, lastfm,
-                         bluesky_trending, mastodon_links, polymarket, nyt]
+                         bluesky_trending, polymarket, nyt]
       - name: term
         data_tests: [not_null]
 

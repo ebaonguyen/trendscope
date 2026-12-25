@@ -284,7 +284,6 @@ def fill_censored(top: pd.DataFrame) -> pd.DataFrame:
 SOURCE_FAMILIES = {
     "youtube": "youtube", "youtube_views": "youtube",
     "bluesky": "bluesky", "bluesky_trending": "bluesky",
-    "mastodon": "mastodon", "mastodon_links": "mastodon",
     "steam_players": "steam", "steam_charts": "steam",
     "wikipedia": "wikipedia", "wikipedia_top": "wikipedia",
     "google_trends": "google_search", "google_trending": "google_search",

@@ -114,8 +114,8 @@ for d in range(DAYS):
                             "viewers": players // 20, "live_channels": 100, "rank": appid})
 storage.write_raw("steam_players", pd.DataFrame(steam_rows), today)
 storage.write_raw("twitch_games", pd.DataFrame(twitch_rows), today)
-# Meme sources: a template climbing Imgflip, a hashtag taking off on Mastodon, a Roblox breakout.
-img_rows, tag_rows, rbx_rows = [], [], []
+# Meme sources: a template climbing Imgflip, a Roblox breakout.
+img_rows, rbx_rows = [], []
 for d in range(DAYS):
     day = today - timedelta(days=DAYS - d)
     ts = datetime.combine(day, time(13), tzinfo=UTC)
@@ -125,18 +125,12 @@ for d in range(DAYS):
                          "captions": 1_000_000 + d * 1000, "url": ""})
     img_rows.append({"date": day, "fetched_at": ts, "template_id": "99", "name": "Demo Rising Template",
                      "rank": climber, "captions": 5000 + d * 400, "url": ""})
-    for tag, base, boom in [("caturday", 300, False), ("photography", 500, False), ("demoformat", 4, True)]:
-        acc = base * (1 + 0.8 * max(0, d - (DAYS - 5))) if boom else base
-        acc = int(acc * random.uniform(0.9, 1.1))
-        tag_rows.append({"date": day, "fetched_at": ts, "instance": "mastodon.social", "tag": tag,
-                         "uses": acc * 2, "accounts": acc})
     for uid, name, base in [(1, "Steady Obby", 80_000), (2, "Demo Brainrot Tycoon", 5_000)]:
         players = base * (1 + 0.7 * max(0, d - (DAYS - 5))) if uid == 2 else base
         rbx_rows.append({"date": day, "fetched_at": ts, "universe_id": uid, "name": name,
                          "players": int(players * random.uniform(0.95, 1.05)), "chart": "top-playing-now",
                          "rank": uid})
 storage.write_raw("imgflip_templates", pd.DataFrame(img_rows), today)
-storage.write_raw("mastodon_tags", pd.DataFrame(tag_rows), today)
 storage.write_raw("roblox_games", pd.DataFrame(rbx_rows), today)
 
 # Media charts: one show climbing TMDB, one steady song on Apple Music (rank only), one Polymarket market.

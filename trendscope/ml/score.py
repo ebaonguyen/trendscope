@@ -208,7 +208,7 @@ COUNT_TABLES = {
     "steam": ("stg_steam_players", "signal_date"),
     "steam_tracked": ("stg_steam_tracked", "signal_date"),
     "twitch": ("stg_twitch_games", "signal_date"), "roblox": ("stg_roblox_games", "signal_date"),
-    "imgflip": ("stg_imgflip_templates", "signal_date"), "mastodon": ("stg_mastodon_tags", "signal_date"),
+    "imgflip": ("stg_imgflip_templates", "signal_date"),
     "youtube_view_snapshots": ("stg_yt_video_stats", "snapshot_date"),
 }
 
@@ -283,11 +283,10 @@ def games_rising() -> pd.DataFrame:
 
 
 def memes_now(top_k: int = 30) -> pd.DataFrame:
-    """Latest Imgflip templates, Mastodon hashtags and Roblox games, with their change over the last week.
+    """Latest Imgflip templates and Roblox games, with their change over the last week.
 
     Shown on the dashboard from the first run, while these sources warm up for scoring.
       imgflip    rank today, places climbed since the oldest snapshot of the last 7 days (null = new)
-      mastodon   accounts on the latest complete day vs the average of the 6 days before
       roblox     live players today vs the oldest snapshot of the last 7 days
     """
     df = _read(f"""
@@ -305,23 +304,6 @@ def memes_now(top_k: int = 30) -> pd.DataFrame:
             from img i left join img_prev p using (template_id)
             where i.signal_date = i.latest
             order by i.rank limit {top_k}
-        ),
-        tags as (
-            -- today's row is still filling up, so use the latest complete day
-            select * from stg_mastodon_tags
-            where signal_date < (select max(signal_date) from stg_mastodon_tags)
-        ),
-        mastodon as (
-            select 'mastodon' as source, '#' || t.tag as item,
-                   row_number() over (order by t.accounts desc) as rank,
-                   t.accounts::double as value,
-                   t.accounts / nullif(avg(b.accounts), 0) - 1 as change,
-                   'https://mastodon.social/tags/' || t.tag as url
-            from tags t
-            left join tags b on b.tag = t.tag and b.signal_date between t.signal_date - 6 and t.signal_date - 1
-            where t.signal_date = (select max(signal_date) from tags)
-            group by t.tag, t.accounts
-            order by t.accounts desc limit {top_k}
         ),
         rbx as (
             select *, max(signal_date) over () as latest from stg_roblox_games
@@ -341,7 +323,6 @@ def memes_now(top_k: int = 30) -> pd.DataFrame:
             order by r.players desc limit {top_k}
         )
         select * from imgflip union all by name
-        select * from mastodon union all by name
         select * from roblox
     """)
     storage.write_mart("memes_now", df)
