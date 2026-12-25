@@ -1,0 +1,16 @@
+as_of,topic,status,source,accounts,versions,categories,g2,growth,confidence,reconstructed,phrases
+2026-11-26,cranberry sauce,candidate,bluesky,11,11,"collectibles_toys, food_desserts, memes_internet",14.6,7.63,low,True,cranberry sauce
+2026-11-30,cyber monday,candidate,bluesky,15,15,"collectibles_toys, fashion_beauty, games, tech_gadgets",22.9,6.48,low,True,cyber monday
+2026-12-01,cyber monday,candidate,bluesky,15,15,"collectibles_toys, fashion_beauty, games, tech_gadgets",21.1,5.52,low,True,cyber monday
+2026-12-02,promosky,candidate,bluesky,9,9,"collectibles_toys, fashion_beauty, games, memes_internet",21.0,16.11,low,True,promosky
+2026-12-03,promosky,candidate,bluesky,9,9,"collectibles_toys, fashion_beauty, games, memes_internet",16.9,9.48,medium,True,promosky
+2026-12-11,thegameawards,candidate,bluesky,14,14,"food_desserts, games, memes_internet",41.0,22.5,medium,True,thegameawards
+2026-12-12,thegameawards,candidate,bluesky,15,15,"food_desserts, games, memes_internet",45.5,24.83,medium,True,thegameawards
+2026-12-13,spyro,candidate,bluesky,10,10,"collectibles_toys, games, memes_internet",27.5,17.16,medium,True,spyro
+2026-12-20,gta 5,candidate,youtube,29,28,"games, media_entertainment, memes_formats",18.3,3.21,low,False,gta 5 | bhoot wala | ros bruno apt | cartoon sonic game bhoot | sonic game bhoot wala | wala franklin gta 5
+2026-12-20,gta vi,candidate,youtube,35,15,"activities_hobbies, food_desserts, games, memes_internet, trending",15.2,2.52,low,False,gta vi | trend experience the exciting | entertaining gaming moments | grand theft auto vi | gta 6 vice city | gta 6 gta 6
+2026-12-20,avengers doomsday,candidate,bluesky,8,8,"activities_hobbies, collectibles_toys, media_entertainment, memes_formats, memes_internet",15.1,8.16,medium,False,avengers doomsday
+2026-12-21,avengers doomsday,candidate,bluesky,8,8,"collectibles_toys, media_entertainment, memes_formats, memes_internet",15.3,8.33,medium,False,avengers doomsday
+2026-12-21,gta vi,candidate,youtube,39,15,"activities_hobbies, food_desserts, games, memes_internet, trending",14.2,2.25,low,False,gta vi | entertaining gaming moments | grand theft auto vi | gta 6 gta 6 | 6 gta vi gta | gta 6 gta vi
+2026-12-21,gta 5,candidate,youtube,30,30,"games, media_entertainment, memes_internet, trending",13.9,2.41,low,False,gta 5 | bhoot wala | ros bruno apt | sonic game bhoot wala | cartoon sonic game bhoot | wala franklin gta 5
+2026-12-21,phonk,candidate,youtube,13,12,"activities_hobbies, memes_formats, memes_internet, tech_gadgets",11.7,4.68,low,False,phonk

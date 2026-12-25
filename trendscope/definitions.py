@@ -28,7 +28,7 @@ from .ingest import (
     wikipedia,
     youtube,
 )
-from .ml import scope, score, shorts_terms, visuals
+from .ml import memes, scope, score, shorts_terms, visuals
 
 dbt_project = DbtProject(project_dir=DBT_DIR, profiles_dir=DBT_DIR)
 dbt_project.prepare_if_dev()  # `dagster dev` re-parses the dbt project on reload
@@ -292,6 +292,15 @@ def trend_scope(context) -> pd.DataFrame:
     return df
 
 
+@dg.asset(deps=["stg_posts"], group_name="ml", compute_kind="python",
+          description="Phrases spreading across accounts and categories, with a reason for every rejection "
+                      "(ml/memes.py). Never changes the leaderboard.")
+def meme_candidates(context) -> pd.DataFrame:
+    df = memes.run()
+    context.add_output_metadata({"topics": len(df), **{f"n_{k}": int(v) for k, v in df["status"].value_counts().items()}})
+    return df
+
+
 @dg.asset_check(asset=leaderboard, description="The pipeline should surface at least a few emerging terms.")
 def leaderboard_not_empty(leaderboard: pd.DataFrame) -> dg.AssetCheckResult:
     return dg.AssetCheckResult(passed=len(leaderboard) >= 5, metadata={"terms": len(leaderboard)})
@@ -315,7 +324,7 @@ defs = dg.Definitions(
     assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
             imgflip_templates, wiki_pageviews, wiki_top, gtrends, gdelt_news,
             dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, youtube_rising_terms, source_counts, games_now, games_rising,
-            memes_now, media_charts, charts_now, term_visuals, trend_scope],
+            memes_now, media_charts, charts_now, term_visuals, trend_scope, meme_candidates],
     asset_checks=[leaderboard_not_empty],
     jobs=[daily_job, ingest_job, transform_job, score_job],
     # Active when the Dagster daemon is running (e.g. `docker compose up`).
