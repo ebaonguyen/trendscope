@@ -6,6 +6,8 @@ off-board  labelled terms scored in the range but never on the baseline board; e
            Held out in ranking_2026_12, in-sample in ranking_rarity_2026_12. "+rejected" adds the ones a filter
            already removes (that is how round 1 was first run)
 paired     bootstrap over terms of (variant - baseline) rank_auc on the board's labels
+blind      the 41 terms Eric marked after the round 2 spec was committed (blind_terms.csv); every term's best score,
+           on the board or not. pooled = board labels + blind
 halves     board rank_auc for terms first flagged before / from Dec 11
 holds      chance that a flag that held outranks one that didn't (label-free, per flag, bootstrap over terms)
 """
@@ -50,6 +52,9 @@ def main() -> None:
     missed = pd.read_csv(HERE.parents[2] / "data/review/missed_trends.csv", dtype=str, keep_default_na=False)
     labels = pd.concat([review_log, missed])[["term", "verdict"]].drop_duplicates("term").set_index("term")["verdict"]
     labels = labels[labels.isin(["real", "noise"])]
+    blind = pd.read_csv(HERE.parent / "ranking_rarity_2026_12/blind_terms.csv").set_index("term")["verdict"]
+    blind = blind[blind.isin(["real", "noise"])]
+    labels = labels[~labels.index.isin(blind.index)]
     sig, fetches = score.load_signals(), backtest.gtrends_fetches()
     run = sys.argv[1] if len(sys.argv) > 1 else HERE.name
     spec = experiment.load_spec(HERE.parents[1] / f"specs/{run}.yaml")
@@ -64,13 +69,18 @@ def main() -> None:
               for i in range((end - start).days + 1)]
     frames = [quality.flag_copied_posts(f, cfg.get("copied_posts")) for f in frames]
 
-    off, off_all, board = {}, {}, {}
+    off, off_all, board, new, pooled = {}, {}, {}, {}, {}
     for name, fn in variants.items():
         s = pd.concat([fn(f, None, None, cfg) if fn else f for f in frames])
+        every = s
         s = s[s["term"].isin(set(labels.index) - on_board) & (s["zscore"] > 0)]
         for out, part in ((off_all, s), (off, s[s["rejected_reason"].isna()])):
             best = part.groupby("term")["emergence_score"].max()
             out[name] = pd.DataFrame({"score": best, "verdict": labels.reindex(best.index)})
+        old = labels[labels.index.isin(on_board)]
+        for out, lab in ((new, blind), (pooled, pd.concat([old, blind]))):
+            best = every[every["term"].isin(lab.index)].groupby("term")["emergence_score"].max()
+            out[name] = pd.DataFrame({"score": best, "verdict": lab.reindex(best.index)})
         f = flags[name]
         b = f.groupby("term")["trend_score"].max()
         first = f.groupby("term")["as_of"].min()
@@ -79,6 +89,8 @@ def main() -> None:
         print(f"\n{name}")
         print("  off-board", paired(off["baseline"], off[name]))
         print("  +rejected", paired(off_all["baseline"], off_all[name]))
+        print("  blind    ", paired(new["baseline"], new[name]))
+        print("  pooled   ", paired(pooled["baseline"], pooled[name]))
         both = board["baseline"].index.intersection(board[name].index)
         x, y = board["baseline"].loc[both], board[name].loc[both]
         print("  board    ", paired(x, y))
