@@ -28,3 +28,9 @@ the leaderboard; `youtube_terms.min_titles` now does the same for the Shorts tab
 - "boom clap" titles are near copies of each other. It's kept because 85 channels and a median of 570,000 views are a
   format, not spam under unrelated videos.
 - The backtest and experiment replays don't include these rows.
+
+## Age and rank (added after Eric's reply)
+Eric: "a month is long enough to still be considered a trend especially when things like labubu are being picked up".
+There was never an age limit, but the first version scored these rows under 10, so they always listed last. They now
+score 40 x channels / (channels + 30), which is 10 at the 10-channel minimum. On Dec 26 "in this town" scores 20.6;
+labubu, marked real, scored 14 to 32 on the four days it was flagged. The curve is a judgement call, not tested on labels.

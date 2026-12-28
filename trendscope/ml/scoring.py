@@ -36,6 +36,7 @@ COVERED_SHARE = 0.25     # a day counts as collected if the source has >= 25% of
 WATCHLIST_SOURCES = {"wikipedia", "google_trends", "gdelt"}
 # Sources that only report the day's top N (trending tags and searches, store and media charts, most-played
 # games). A missing day means "not in the list", not 0: scoring it as 0 makes every newcomer an explosion.
+# imgflip is no longer collected; it stays here so old data replays the same way.
 LIST_SOURCES = {"imgflip", "steam_players", "steam_charts", "twitch_viewers", "roblox_players",
                 *CHART_SOURCES}
 # emergence_score blend. An IsolationForest outlier flag used to add 0.10; it was refit on each

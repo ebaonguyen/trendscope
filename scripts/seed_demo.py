@@ -114,23 +114,16 @@ for d in range(DAYS):
                             "viewers": players // 20, "live_channels": 100, "rank": appid})
 storage.write_raw("steam_players", pd.DataFrame(steam_rows), today)
 storage.write_raw("twitch_games", pd.DataFrame(twitch_rows), today)
-# Meme sources: a template climbing Imgflip, a Roblox breakout.
-img_rows, rbx_rows = [], []
+# A Roblox breakout.
+rbx_rows = []
 for d in range(DAYS):
     day = today - timedelta(days=DAYS - d)
     ts = datetime.combine(day, time(13), tzinfo=UTC)
-    climber = max(2, 60 - 8 * max(0, d - (DAYS - 7)))
-    for i, name in enumerate(["Drake Hotline Bling", "Distracted Boyfriend", "Two Buttons"], start=1):
-        img_rows.append({"date": day, "fetched_at": ts, "template_id": str(i), "name": name, "rank": i + 1,
-                         "captions": 1_000_000 + d * 1000, "url": ""})
-    img_rows.append({"date": day, "fetched_at": ts, "template_id": "99", "name": "Demo Rising Template",
-                     "rank": climber, "captions": 5000 + d * 400, "url": ""})
     for uid, name, base in [(1, "Steady Obby", 80_000), (2, "Demo Brainrot Tycoon", 5_000)]:
         players = base * (1 + 0.7 * max(0, d - (DAYS - 5))) if uid == 2 else base
         rbx_rows.append({"date": day, "fetched_at": ts, "universe_id": uid, "name": name,
                          "players": int(players * random.uniform(0.95, 1.05)), "chart": "top-playing-now",
                          "rank": uid})
-storage.write_raw("imgflip_templates", pd.DataFrame(img_rows), today)
 storage.write_raw("roblox_games", pd.DataFrame(rbx_rows), today)
 
 # Media charts: one show climbing TMDB, one steady song on Apple Music (rank only), one Polymarket market.

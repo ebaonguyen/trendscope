@@ -16,7 +16,8 @@ counts every spelling in every meme category together, over two weeks, and asks 
 6. Not our search   no blocklisted phrase, word we search YouTube for, or hashtag boilerplate (#viralvideo).
 
 Phrases found in almost the same Shorts ("Boom Clap Trend | VICE CITY | GTA 6 GAMEPLAY") become one row, named
-after the one titles open with. Settings: `detection.still_popular`; evidence: experiments/runs/still_popular_2026_12.
+after the one titles open with. There is no age limit: a format stays listed for as long as it passes, so a
+month-old one counts like a new one. Settings: `detection.still_popular`; evidence: experiments/runs/still_popular_2026_12.
 """
 from __future__ import annotations
 
@@ -158,11 +159,12 @@ def _one_row_per_format(g: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values("channels", ascending=False)
 
 
-def add_to_board(board: pd.DataFrame, found: pd.DataFrame, min_score: float = 10.0) -> pd.DataFrame:
+def add_to_board(board: pd.DataFrame, found: pd.DataFrame, min_score: float = 10.0,
+                 min_channels: int = DEFAULTS["min_channels"]) -> pd.DataFrame:
     """Append formats that aren't already on the board as rising, flagged `still_popular`.
 
-    Their trend_score stays under `min_score`, the bar a rising term has to clear, so rising terms always list first;
-    among themselves they order by channels.
+    They rank among the rising terms on how many channels make them: a format that only just qualifies (`min_channels`)
+    scores `min_score`, the bar a rising term has to clear, and the score levels off at four times that.
     """
     board = board.assign(still_popular=False)
     have = {scoring.match_key(t) for t in board["term"]} if "term" in board else set()
@@ -171,7 +173,7 @@ def add_to_board(board: pd.DataFrame, found: pd.DataFrame, min_score: float = 10
     new = found[[scoring.match_key(t) not in have for t in found["term"]]] if len(found) else found
     if new.empty:
         return board
-    score = (min_score * new["channels"] / (new["channels"] + 10)).round(2)
+    score = (4 * min_score * new["channels"] / (new["channels"] + 3 * min_channels)).round(2)
     rows = pd.DataFrame({
         "term": new["term"], "category": new["category"], "best_score": score, "trend_score": score,
         "sources": [["youtube"]] * len(new), "top_source": "youtube", "velocity": new["velocity"].round(3),

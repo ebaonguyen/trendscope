@@ -15,7 +15,7 @@ from .. import review, storage
 from ..config import CHART_SOURCES, DATA_DIR, WAREHOUSE, categories, detection
 from ..features import extract_terms
 from ..ingest import google_trends
-from . import clustering, formats, quality, scoring
+from . import ai_check, clustering, formats, quality, scoring
 from . import games_rising as rising
 
 log = logging.getLogger(__name__)
@@ -162,20 +162,43 @@ def _write_rejected(scores: pd.DataFrame, as_of: date) -> None:
     pd.concat([d for d in (hist, rej) if not d.empty] or [rej], ignore_index=True).to_parquet(path, index=False)
 
 
+AI_ROUNDS = 3  # dropping terms lets others onto the board, so ask again about those, but not forever
+
+
+def _ai_rejections(scores: pd.DataFrame, posts: pd.DataFrame, as_of: date, cfg: dict) -> pd.DataFrame:
+    """Reject board terms the AI check says name nothing (ai_check.py). Without a key, scores come back unchanged."""
+    settings, before = cfg.get("ai_check"), scores
+    for _ in range(AI_ROUNDS):
+        board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
+        reasons = ai_check.rejections(ai_check.verdicts(board, posts, as_of, settings), settings)
+        if not reasons:
+            break
+        by_key = {scoring.match_key(t): why for t, why in reasons.items()}  # every spelling and source of the term
+        why = scores["term"].map(scoring.match_key).map(by_key)
+        old = scores["rejected_reason"] if "rejected_reason" in scores else pd.Series(pd.NA, index=scores.index, dtype=object)
+        scores = scores.assign(rejected_reason=old.where(old.notna(), why))
+    if scores is not before:
+        storage.write_mart("trend_scores", scores)
+        _write_rejected(scores, as_of)
+    return scores
+
+
 def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
     cfg = detection()
     if scores.empty:
         return pd.DataFrame()
     as_of = scores["as_of"].iloc[0]
-    board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
     posts = load_posts(as_of - timedelta(days=cfg["recent_days"] + 3))
+    scores = _ai_rejections(scores, posts, as_of, cfg)
+    board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
     hits = _posts_per_term(board, posts)
     board = merge_fragments(board, hits, cfg.get("same_story"))
     board["gt_confirmed"] = pd.NA
     if cfg.get("confirm_with_google_trends") and not board.empty:
         board = _confirm_with_google_trends(board, as_of, cfg)
     found = still_popular(as_of, cfg)
-    board = formats.add_to_board(board, found, cfg.get("leaderboard", {}).get("min_score", 10.0))
+    board = formats.add_to_board(board, found, cfg.get("leaderboard", {}).get("min_score", 10.0),
+                                 (cfg.get("still_popular") or {}).get("min_channels", formats.DEFAULTS["min_channels"]))
     for f in found.itertuples():  # every spelling's posts, not only the spaced phrase's
         hits[f.term] = posts.index[(posts["source"] == "youtube") & posts["id"].isin(f.posts)].tolist()
     board = scoring.label_trends(board, _chain_share(board, as_of, cfg["recent_days"]))
@@ -236,7 +259,6 @@ COUNT_TABLES = {
     "steam": ("stg_steam_players", "signal_date"),
     "steam_tracked": ("stg_steam_tracked", "signal_date"),
     "twitch": ("stg_twitch_games", "signal_date"), "roblox": ("stg_roblox_games", "signal_date"),
-    "imgflip": ("stg_imgflip_templates", "signal_date"),
     "youtube_view_snapshots": ("stg_yt_video_stats", "snapshot_date"),
 }
 
@@ -311,47 +333,26 @@ def games_rising() -> pd.DataFrame:
 
 
 def memes_now(top_k: int = 30) -> pd.DataFrame:
-    """Latest Imgflip templates and Roblox games, with their change over the last week.
+    """Latest Roblox games by live players, with their change vs the oldest snapshot of the last 7 days.
 
-    Shown on the dashboard from the first run, while these sources warm up for scoring.
-      imgflip    rank today, places climbed since the oldest snapshot of the last 7 days (null = new)
-      roblox     live players today vs the oldest snapshot of the last 7 days
+    Shown on the dashboard from the first run, while Roblox warms up for scoring.
     """
     df = _read(f"""
-        with img as (
-            select *, max(signal_date) over () as latest from stg_imgflip_templates
-        ),
-        img_prev as (
-            select template_id, rank as prev_rank from img
-            where signal_date = (select min(signal_date) from img where signal_date >= latest - 7)
-              and signal_date < latest
-        ),
-        imgflip as (
-            select 'imgflip' as source, i.template as item, i.rank, i.captions::double as value,
-                   (p.prev_rank - i.rank)::double as change, i.url
-            from img i left join img_prev p using (template_id)
-            where i.signal_date = i.latest
-            order by i.rank limit {top_k}
-        ),
-        rbx as (
+        with rbx as (
             select *, max(signal_date) over () as latest from stg_roblox_games
         ),
         rbx_prev as (
             select universe_id, players as prev_players from rbx
             where signal_date = (select min(signal_date) from rbx where signal_date >= latest - 7)
               and signal_date < latest
-        ),
-        roblox as (
-            select 'roblox' as source, r.game as item,
-                   row_number() over (order by r.players desc) as rank, r.players::double as value,
-                   r.players / nullif(p.prev_players, 0) - 1 as change,
-                   'https://www.roblox.com/games/start?universeId=' || r.universe_id as url
-            from rbx r left join rbx_prev p using (universe_id)
-            where r.signal_date = r.latest
-            order by r.players desc limit {top_k}
         )
-        select * from imgflip union all by name
-        select * from roblox
+        select 'roblox' as source, r.game as item,
+               row_number() over (order by r.players desc) as rank, r.players::double as value,
+               r.players / nullif(p.prev_players, 0) - 1 as change,
+               'https://www.roblox.com/games/start?universeId=' || r.universe_id as url
+        from rbx r left join rbx_prev p using (universe_id)
+        where r.signal_date = r.latest
+        order by r.players desc limit {top_k}
     """)
     storage.write_mart("memes_now", df)
     return df

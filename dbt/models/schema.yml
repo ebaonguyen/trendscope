@@ -35,15 +35,6 @@ models:
               arguments:
                 values: [steam_players, twitch_viewers, steam_charts, roblox_players]
 
-  - name: int_meme_signals
-    description: Imgflip template chart positions (memes_formats).
-    columns:
-      - name: source
-        data_tests:
-          - accepted_values:
-              arguments:
-                values: [imgflip]
-
   - name: int_chart_signals
     description: Movies, TV, music, podcasts, anime, books, apps, trending searches and society/news charts as daily signals.
     columns:

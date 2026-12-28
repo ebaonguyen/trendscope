@@ -1,0 +1,32 @@
+name: ai-check
+
+# Measures the Gemini noise check on the hand labels. Results are in the run summary. Without the key it says so and passes.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["trendscope/ml/ai_check.py", ".github/workflows/ai_check.yml"]
+
+permissions:
+  contents: read
+
+env:
+  DO_NOT_TRACK: "1"
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Build the warehouse
+        working-directory: dbt
+        run: dbt parse --quiet && dbt build --quiet
+      - name: Ask Gemini about every labelled term
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python -m trendscope.ml.ai_check

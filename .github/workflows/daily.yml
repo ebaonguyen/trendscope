@@ -43,6 +43,7 @@ jobs:
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           NYT_API_KEY: ${{ secrets.NYT_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}   # optional: AI check for noise terms
         run: dagster job execute -m trendscope.definitions -j daily_refresh
       - name: Check each source landed about as many rows as usual
         id: health
