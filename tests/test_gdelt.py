@@ -1,6 +1,17 @@
 from datetime import date
 
+import pytest
+
 from trendscope.ingest import gdelt
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    """A fake clock: sleeping moves it, so nothing really waits."""
+    now = [0.0]
+    monkeypatch.setattr(gdelt.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(gdelt.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    return now
 
 
 class _Resp:
@@ -45,8 +56,8 @@ def test_ingest_watchlist(monkeypatch):
 
     monkeypatch.setattr(gdelt, "fetch", fake_fetch)
     df = gdelt.ingest_watchlist()
-    assert [q["query"] for q in queries] == ['"Dubai Chocolate" sourcelang:english sourcecountry:US',
-                                             "matcha sourcelang:english sourcecountry:US"]
+    assert sorted(q["query"] for q in queries) == ['"Dubai Chocolate" sourcelang:english sourcecountry:US',
+                                                   "matcha sourcelang:english sourcecountry:US"]
     assert queries[0]["mode"] == "timelinevolraw" and queries[0]["enddatetime"].endswith("000000")
     assert len(df) == 1
     row = df.iloc[0]
@@ -58,3 +69,41 @@ def test_ingest_watchlist_empty(monkeypatch):
     monkeypatch.setattr(gdelt, "categories", lambda: {"food": {"gdelt": ["matcha"]}})
     monkeypatch.setattr(gdelt, "fetch", lambda *a, **k: None)
     assert gdelt.ingest_watchlist().empty
+
+
+def test_stops_at_the_time_limit_and_keeps_what_landed(monkeypatch, clock):
+    terms = [f"term{i}" for i in range(27)]
+    monkeypatch.setattr(gdelt, "categories", lambda: {"food": {"gdelt": terms}})
+    monkeypatch.setattr(gdelt, "load_config", lambda: {"news": {"gdelt": {"max_seconds": 300}}})
+    calls = []
+
+    def slow_fetch(url, params=None, retries=3, **_):
+        assert retries == 1  # waiting out refusals is what used up the daily run
+        calls.append(params["query"].split()[0])
+        clock[0] += 30  # the slowest a request can be: fetch's timeout
+        return _Resp(_timeline([("20261216T000000Z", 5, 1000)])) if len(calls) % 4 == 0 else None
+
+    monkeypatch.setattr(gdelt, "fetch", slow_fetch)
+    df = gdelt.ingest_watchlist()
+    assert clock[0] <= 330 and len(calls) < len(terms)
+    assert df["term"].nunique() == len(calls) // 4 > 0
+
+
+def test_every_term_gets_a_turn_across_days(monkeypatch):
+    terms = [f"term{i}" for i in range(27)]
+    monkeypatch.setattr(gdelt, "categories", lambda: {"food": {"gdelt": terms}})
+    monkeypatch.setattr(gdelt, "load_config", lambda: {"news": {"gdelt": {"max_seconds": 45}}})  # five tries a day
+    seen = set()
+    monkeypatch.setattr(gdelt, "fetch", lambda url, params=None, **_: seen.add(params["query"].split()[0]))
+
+    class Day(gdelt.datetime):
+        n = 1
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, cls.n, 18, tzinfo=tz)
+
+    monkeypatch.setattr(gdelt, "datetime", Day)
+    for Day.n in range(1, 8):
+        gdelt.ingest_watchlist()
+    assert seen == set(terms)

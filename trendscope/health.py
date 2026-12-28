@@ -20,6 +20,8 @@ from . import storage
 
 # Written by other steps or only on some days, so a missing day isn't a failure.
 SKIP = {"steam_apps", "gtrends_confirm"}
+# Time-limited sources that land a different share of their terms each day: only "no rows" is an alert.
+PARTIAL = {"gdelt_news"}
 LOW_RATIO = 0.25    # today's rows below a quarter of the usual count is "low"
 BASELINE_RUNS = 14  # "usual" = median of the last 14 runs
 MIN_BASELINE = 3    # runs needed before "low" can be judged
@@ -38,7 +40,7 @@ def check(today: date | None = None) -> pd.DataFrame:
             status = "not collected yet"  # e.g. no API key set; not an alert
         elif not n:
             status = f"ALERT: no rows today (last data {last})"
-        elif len(past) >= MIN_BASELINE and n < LOW_RATIO * usual:
+        elif dataset not in PARTIAL and len(past) >= MIN_BASELINE and n < LOW_RATIO * usual:
             status = f"ALERT: low, {n:,} rows vs usual {usual:,.0f}"
         else:
             status = "ok"
