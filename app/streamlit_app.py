@@ -99,11 +99,12 @@ cats = sorted(board["category"].unique())
 # Every source that has collected data, not only those with scored trends yet.
 scored_sources = {s for row in board["sources"] for s in row}
 all_sources = sorted(scored_sources | (set(status["source"]) if not status.empty else set()))
-STAGES = ["New", "Accelerating", "Peaking", "Steady", "Cooling off", "Fading"]
+STAGES = ["New", "Accelerating", "Peaking", "Steady", "Still popular", "Cooling off", "Fading"]
 _accel_by_term = wiki_scores.groupby("term")["accel"].max() if not wiki_scores.empty else pd.Series(dtype=float)
-board["stage"] = [glance.stage(v, a, n, cooling=c) for v, a, n, c in zip(
+board["stage"] = [glance.stage(v, a, n, cooling=c, still_popular=p) for v, a, n, c, p in zip(
     board["velocity"], board["term"].map(_accel_by_term).fillna(0), board["is_new"],
-    board["cooling"] if "cooling" in board else [False] * len(board), strict=True)]
+    board["cooling"] if "cooling" in board else [False] * len(board),
+    board["still_popular"] if "still_popular" in board else [False] * len(board), strict=True)]
 
 # ---------- Right now on each platform, for the picked category ----------
 def _in_cat(df: pd.DataFrame) -> pd.DataFrame:
@@ -239,10 +240,10 @@ def page_trends():
     else:
         k1, k2, k3, k4 = st.columns(4, border=True)
         _h = history if cat == ALL else history[history["category"] == cat]
-        k1.metric("Rising terms", len(_kb), delta=None if _prev_n is None else len(_kb) - _prev_n,
+        k1.metric("Trends today", len(_kb), delta=None if _prev_n is None else len(_kb) - _prev_n,
                   chart_data=_runs if len(_runs := _h.groupby("as_of").size().tolist()) >= 5 else None,
                   chart_type="area",
-                  help="Terms that cleared the leaderboard bar today. The bars are the last few daily runs.")
+                  help="Terms that cleared the rising bar today, plus meme formats that are still popular. The bars are the last few daily runs.")
         k2.metric("Brand-new", int(_kb["is_new"].sum()), help="Barely mentioned in the 4 weeks before.")
         k3.metric("Still accelerating", int((_kb["stage"] == "Accelerating").sum()))
         k4.metric("Confirmed by 2+ sources", int((_kb["n_sources_agree"] >= 2).sum()),
@@ -276,7 +277,7 @@ def page_trends():
             view["vs_yesterday"] = [("new" if t not in prev_rank else f"{prev_rank[t] - (i + 1):+d}")
                                     for i, t in enumerate(view["term"])]
 
-        st.subheader("All rising trends")
+        st.subheader("All trends")
         if view.empty:
             st.caption("Nothing matches these filters.")
         else:

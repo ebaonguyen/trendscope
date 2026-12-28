@@ -1,0 +1,25 @@
+2026-12-18 boom clap (28 channels, 6 days, titles 1.00, view rank 0.60, median views 413,092)
+2026-12-19 boom clap (36 channels, 7 days, titles 1.00, view rank 0.60, median views 411,635); in this town (17 channels, 7 days, titles 0.76, view rank 0.54, median views 159,880)
+2026-12-20 boom clap (48 channels, 8 days, titles 1.00, view rank 0.61, median views 437,644); in this town (20 channels, 8 days, titles 0.70, view rank 0.48, median views 150,672)
+2026-12-21 boom clap (52 channels, 9 days, titles 0.98, view rank 0.62, median views 463,559); in this town (21 channels, 9 days, titles 0.71, view rank 0.53, median views 161,890)
+2026-12-22 boom clap (55 channels, 10 days, titles 0.98, view rank 0.62, median views 474,664); in this town (22 channels, 10 days, titles 0.73, view rank 0.53, median views 161,890)
+2026-12-23 boom clap (62 channels, 11 days, titles 0.98, view rank 0.63, median views 497,441); in this town (23 channels, 11 days, titles 0.70, view rank 0.52, median views 191,974)
+2026-12-24 boom clap (71 channels, 12 days, titles 0.99, view rank 0.63, median views 507,288); in this town (30 channels, 12 days, titles 0.63, view rank 0.47, median views 159,880); papa frita (10 channels, 6 days, titles 0.60, view rank 0.47, median views 196,067)
+2026-12-25 boom clap (80 channels, 13 days, titles 0.99, view rank 0.63, median views 497,441); in this town (32 channels, 13 days, titles 0.59, view rank 0.52, median views 205,589); papa frita (10 channels, 7 days, titles 0.60, view rank 0.47, median views 196,067)
+2026-12-26 boom clap (85 channels, 14 days, titles 0.99, view rank 0.67, median views 567,174); in this town (32 channels, 14 days, titles 0.59, view rank 0.54, median views 213,823); huss huss (12 channels, 8 days, titles 0.83, view rank 0.45, median views 121,214); papa frita (10 channels, 7 days, titles 0.60, view rank 0.47, median views 196,067)
+2026-12-27 boom clap (85 channels, 14 days, titles 0.99, view rank 0.68, median views 573,864); in this town (29 channels, 13 days, titles 0.55, view rank 0.58, median views 230,496)
+
+Days each format is found, per setting
+as configured              {'boom clap': 10, 'in this town': 9, 'papa frita': 3, 'huss huss': 1}
+min_channels=8             {'boom clap': 10, 'in this town': 9, 'papa frita': 3, 'huss huss': 1}
+min_channels=15            {'boom clap': 10, 'in this town': 9}
+min_days=4                 {'boom clap': 10, 'in this town': 9, 'papa frita': 3, 'huss huss': 1}
+min_days=8                 {'boom clap': 8, 'in this town': 8, 'huss huss': 1}
+min_title_share=0.35       {'boom clap': 10, 'in this town': 9, "dandy's world": 6, 'papa frita': 3, 'huss huss': 1}
+min_title_share=0.65       {'boom clap': 10, 'in this town': 5, 'huss huss': 1}
+min_hashtag_channels=2     {'boom clap': 10, 'in this town': 9, 'papa frita': 3, 'huss huss': 1}
+min_hashtag_channels=8     {'boom clap': 10, 'in this town': 9, 'papa frita': 3}
+min_view_rank=0.0          {'boom clap': 10, 'in this town': 10, 'tung tung sahur': 10, 'papa frita': 3, 'huss huss': 2}
+min_view_rank=0.55         {'boom clap': 10, 'in this town': 1}
+min_meme_share=0.5         {'boom clap': 10, 'in this town': 9, 'papa frita': 3, 'huss huss': 1}
+min_meme_share=0.8         {'boom clap': 10, 'in this town': 9, 'papa frita': 3, 'huss huss': 1}

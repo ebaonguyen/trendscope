@@ -137,6 +137,7 @@ youtube_terms:
   description_weight: 0.5   # a channel that only mentions the term in its description counts half
   min_lift: 1.5             # share of channels now vs before; below this a term is steady, not rising
   min_specificity: 2.0      # term must be 2x more common in its category than across categories
+  min_titles: 1             # at least one recent title must say it; pasted tag blocks ("2024tech") don't count
   max_per_category: 10
   top_k: 60
 
@@ -231,6 +232,21 @@ detection:
   tag_only_terms:         # experiment tags_and_words_2026_12: 3 of 3 YouTube noise terms dropped, no real one
     enabled: true
     min_title_share: 0.10
+
+  # Meme formats still going strong on YouTube though not growing today ("in this town"): every spelling and meme
+  # category counted together over two weeks (trendscope/ml/formats.py explains each bar). They're listed under the
+  # rising terms with the stage "Still popular". Experiment still_popular_2026_12.
+  still_popular:
+    enabled: true
+    categories: [memes_formats, memes_internet]
+    window_days: 14
+    min_channels: 10          # channels using it in the window, any spelling
+    min_days: 6               # ... on this many different days
+    min_recent_channels: 3    # ... and still in the last 3 days
+    min_title_share: 0.5      # half of them say it in a title (pasted tags don't)
+    min_hashtag_channels: 4   # and it has a hashtag of its own (#inthistown)
+    min_view_rank: 0.45       # its median Short is about as watched as the typical meme Short, or more
+    min_meme_share: 0.65      # used mostly in meme videos ("gta 6" is a game: 0.58)
 
   # Pageview-like sources: robust z on log views (median / MAD, floored at 10% noise and Poisson noise)
   # instead of (now - before) / std, which exploded on near-zero baselines. Also used for the

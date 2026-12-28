@@ -198,7 +198,7 @@ def spotlight_html(board: pd.DataFrame, visuals: pd.DataFrame, ts: pd.DataFrame,
         spark = sparkline(_series(ts, top["term"], sources[0] if sources else None), colors.get(
             sources[0] if sources else "", "#257de0"))
         rest = g.iloc[1:1 + also]
-        also_html = ("Also rising: " + " · ".join(
+        also_html = ("Also: " + " · ".join(
             f"{_e(r.term)} <b>{_e(growth_label(r.velocity, r.is_new)[0])}</b>" for r in rest.itertuples())
             if len(rest) else "")
         title = _e(top["term"])
@@ -285,11 +285,14 @@ def games_strip(games_movers: pd.DataFrame, games_now: pd.DataFrame, visuals: pd
 INK, INK_2, GRID, MUTED = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
 
-def stage(velocity, accel, is_new, rising: float = 0.32, cooling=False) -> str:
+def stage(velocity, accel, is_new, rising: float = 0.32, cooling=False, still_popular=False) -> str:
     """Where a term is in its life: rising = growth past the leaderboard's +25% bar (log2 0.32).
 
     cooling: the latest day gave back over half the rise (scoring.score_series), so it's likely past its peak.
+    still_popular: an established meme format that didn't pass the rising bar (trendscope/ml/formats.py).
     """
+    if not pd.isna(still_popular) and bool(still_popular):
+        return "Still popular"
     if not pd.isna(cooling) and bool(cooling):
         return "Cooling off"
     if not pd.isna(is_new) and bool(is_new):

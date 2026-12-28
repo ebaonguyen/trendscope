@@ -15,7 +15,7 @@ from .. import review, storage
 from ..config import CHART_SOURCES, DATA_DIR, WAREHOUSE, categories, detection
 from ..features import extract_terms
 from ..ingest import google_trends
-from . import clustering, quality, scoring
+from . import clustering, formats, quality, scoring
 from . import games_rising as rising
 
 log = logging.getLogger(__name__)
@@ -37,6 +37,23 @@ def load_posts(since: date) -> pd.DataFrame:
                   from stg_posts where post_date >= ?""", [since])
     df["date"] = pd.to_datetime(df["date"]).dt.date
     return df
+
+
+def load_shorts_posts(since: date) -> pd.DataFrame:
+    """YouTube posts with the category whose search found them (formats.still_popular)."""
+    df = _read("""select post_id, category, channel, post_date as date, title, text, score
+                  from stg_posts where source = 'youtube' and post_date >= ?""", [since])
+    df["date"] = pd.to_datetime(df["date"]).dt.date
+    return df
+
+
+def still_popular(as_of: date, cfg: dict) -> pd.DataFrame:
+    """Established meme formats as of a day (`detection.still_popular`); empty when it's off."""
+    c = cfg.get("still_popular") or {}
+    if not c.get("enabled"):
+        return pd.DataFrame(columns=formats.COLS)
+    days = c.get("window_days", formats.DEFAULTS["window_days"])
+    return formats.still_popular(load_shorts_posts(as_of - timedelta(days=days)), as_of, c, cfg["recent_days"])
 
 
 def default_as_of() -> date:
@@ -157,6 +174,10 @@ def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
     board["gt_confirmed"] = pd.NA
     if cfg.get("confirm_with_google_trends") and not board.empty:
         board = _confirm_with_google_trends(board, as_of, cfg)
+    found = still_popular(as_of, cfg)
+    board = formats.add_to_board(board, found, cfg.get("leaderboard", {}).get("min_score", 10.0))
+    for f in found.itertuples():  # every spelling's posts, not only the spaced phrase's
+        hits[f.term] = posts.index[(posts["source"] == "youtube") & posts["id"].isin(f.posts)].tolist()
     board = scoring.label_trends(board, _chain_share(board, as_of, cfg["recent_days"]))
     board = clustering.cluster_terms(board, posts, hits)
     board["as_of"] = as_of

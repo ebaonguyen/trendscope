@@ -78,10 +78,16 @@ def test_rising_needs_lift_once_there_is_a_baseline():
 
 def test_search_query_and_boilerplate_hashtags_are_not_trends(monkeypatch):
     monkeypatch.setattr(shorts_terms.quality, "query_terms", lambda: {"blind box", "blind", "box", "blindbox"})
-    rows = [_short(i, "toys", AS_OF, f"blind box {_w(i)}", hashtags=["blindbox", "shortsfeed", "skullpanda"])
-            for i in range(5)]
+    rows = [_short(i, "toys", AS_OF, "skullpanda" if i == 0 else f"blind box {_w(i)}",
+                   hashtags=["blindbox", "shortsfeed", "skullpanda"]) for i in range(5)]
     df = shorts_terms.rising_terms(_frame(rows), AS_OF, CFG)
     assert list(df["term"]) == ["skullpanda"]
+
+
+def test_pasted_tags_no_title_says_are_dropped():
+    rows = [_short(i, "tech", AS_OF, _w(i), hashtags=["zorbtech"]) for i in range(5)]
+    assert shorts_terms.rising_terms(_frame(rows), AS_OF, CFG).empty
+    assert not shorts_terms.rising_terms(_frame(rows), AS_OF, {**CFG, "min_titles": 0}).empty
 
 
 def test_joined_hashtag_merges_with_spaced_term_and_duplicates_collapse():
