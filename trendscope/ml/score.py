@@ -175,7 +175,8 @@ def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
     if cfg.get("confirm_with_google_trends") and not board.empty:
         board = _confirm_with_google_trends(board, as_of, cfg)
     found = still_popular(as_of, cfg)
-    board = formats.add_to_board(board, found, cfg.get("leaderboard", {}).get("min_score", 10.0))
+    board = formats.add_to_board(board, found, cfg.get("leaderboard", {}).get("min_score", 10.0),
+                                 (cfg.get("still_popular") or {}).get("min_channels", formats.DEFAULTS["min_channels"]))
     for f in found.itertuples():  # every spelling's posts, not only the spaced phrase's
         hits[f.term] = posts.index[(posts["source"] == "youtube") & posts["id"].isin(f.posts)].tolist()
     board = scoring.label_trends(board, _chain_share(board, as_of, cfg["recent_days"]))

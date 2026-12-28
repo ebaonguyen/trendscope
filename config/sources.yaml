@@ -234,8 +234,8 @@ detection:
     min_title_share: 0.10
 
   # Meme formats still going strong on YouTube though not growing today ("in this town"): every spelling and meme
-  # category counted together over two weeks (trendscope/ml/formats.py explains each bar). They're listed under the
-  # rising terms with the stage "Still popular". Experiment still_popular_2026_12.
+  # category counted together over two weeks (trendscope/ml/formats.py explains each bar). They rank among
+  # the rising terms by channels, with the stage "Still popular", for as long as they pass (no age limit). Experiment still_popular_2026_12.
   still_popular:
     enabled: true
     categories: [memes_formats, memes_internet]
