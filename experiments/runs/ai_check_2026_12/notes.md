@@ -15,3 +15,8 @@ it ran: at least 40% of noise rejected, at most 5% of real or too_late terms los
 - **It can't catch names that aren't trending.** ssh, warren buffett, laravel and tls are specific things.
 - 13 labelled terms on the watchlists or in phrases.txt are never asked about; they count as kept.
 - The prompt was written by someone who had seen the labels. None of the labelled terms is an example in it.
+
+## Second run, same prompt and labels
+The answers move between runs. `filler` rejected 25 of 57 noise and lost 3 of 70: "unbox" again, plus "crypto" and "gamedev",
+both marked real. That passes the bar the first run missed, so one run can't settle it. Terms called filler both times: 20 of
+57 noise (35%) and only "unbox" lost. If rejecting is turned on, ask twice and reject only when both answers agree.

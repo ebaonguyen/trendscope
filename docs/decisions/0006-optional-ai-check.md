@@ -23,7 +23,7 @@ money. The model only sorts terms into fixed kinds; code decides what happens to
 ## Consequences
 - It starts with `reject: []` (answers recorded, nothing removed). The bar for rejecting terms, set before the first run:
   at least 40% of noise rejected and at most 5% of real or too_late terms lost (`python -m trendscope.ml.ai_check`).
-  First result: rejecting `filler` removes 37% and loses 1 of 70, so it just misses. Turning it on anyway is the owner's
+  Two runs disagree: rejecting `filler` removes 37% then 44%, and loses 1 then 3 of 70, so a single answer is not reliable. Turning it on anyway is the owner's
   call. See `experiments/runs/ai_check_2026_12/notes.md`.
 - Model names get retired. When one does, requests fail, a warning is logged and the board goes back to no AI check.
 - Terms and public post titles go to Google, which may use free-tier data to improve its products. Never send anything else.
