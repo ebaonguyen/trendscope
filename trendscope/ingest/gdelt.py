@@ -8,11 +8,14 @@ the whole window, so terms added to the watchlist later get their full history t
 kept so coverage share can be computed later if GDELT's own volume shifts.
 
 GDELT asks for at most one request every 5 seconds, and answers too-fast callers with a plain-text
-message instead of JSON, so requests are spaced 5 seconds apart and non-JSON replies are skipped.
+message instead of JSON, so non-JSON replies are skipped. From GitHub's servers it refused most requests
+after waits of 5, 25 and 50 seconds alike (Dec 2026). Waiting that out took 35-39 minutes of the daily run's 45 and cost every source its data
+on Dec 23 2026, so each term gets one try per run and the whole source stops after `max_seconds`.
 """
 from __future__ import annotations
 
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 
 import pandas as pd
@@ -22,11 +25,11 @@ from .http import fetch
 
 log = logging.getLogger(__name__)
 URL = "https://api.gdeltproject.org/api/v2/doc/doc"
-PAUSE = 5.0  # GDELT's rate limit: one request every 5 seconds
+PAUSE = 10.0  # between requests; GDELT's published limit is one every 5 seconds
 
 
 def settings() -> dict:
-    return {"language": "english", "days": 90, **(load_config().get("news", {}).get("gdelt") or {})}
+    return {"language": "english", "days": 90, "max_seconds": 300, **(load_config().get("news", {}).get("gdelt") or {})}
 
 
 def build_query(term: str, language: str | None = None, country: str | None = None) -> str:
@@ -59,7 +62,7 @@ def fetch_term(term: str, start: datetime, end: datetime, language: str | None =
                country: str | None = None) -> pd.DataFrame:
     params = {"query": build_query(term, language, country), "mode": "timelinevolraw", "format": "json",
               "startdatetime": f"{start:%Y%m%d%H%M%S}", "enddatetime": f"{end:%Y%m%d%H%M%S}"}
-    resp = fetch(URL, params=params, pause=PAUSE)
+    resp = fetch(URL, params=params, retries=1, pause=0)  # ingest_watchlist spaces the requests
     if resp is None:
         return parse_timeline(None)
     try:
@@ -75,16 +78,25 @@ def ingest_watchlist() -> pd.DataFrame:
     # Whole UTC days only: stop at midnight so today's partial count never looks like a drop.
     end = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     start = end - timedelta(days=int(cfg["days"]))
-    frames = []
-    for category, ccfg in categories().items():
-        for term in ccfg.get("gdelt", []):
-            df = fetch_term(term, start, end, cfg.get("language"), cfg.get("country"))
-            if df.empty:
-                continue
+    terms = [(category, term) for category, ccfg in categories().items() for term in ccfg.get("gdelt", [])]
+    if terms:  # start somewhere else each day, so a run cut short doesn't always skip the same terms
+        first = end.toordinal() * 5 % len(terms)
+        terms = terms[first:] + terms[:first]
+    deadline = time.monotonic() + float(cfg["max_seconds"])
+    frames, tried = [], 0
+    for category, term in terms:
+        if tried:
+            time.sleep(PAUSE)
+        if time.monotonic() >= deadline:
+            break
+        tried += 1
+        df = fetch_term(term, start, end, cfg.get("language"), cfg.get("country"))
+        if not df.empty:
             frames.append(df.assign(source="gdelt", category=category, term=term.lower()))
+    log.warning("gdelt: %d of %d terms landed, %d not tried (%ss limit)", len(frames), len(terms), len(terms) - tried,
+                cfg["max_seconds"])
     if not frames:
         return pd.DataFrame()
     out = pd.concat(frames, ignore_index=True)
     out["fetched_at"] = pd.Timestamp.now(tz="UTC")
-    log.info("gdelt: %d terms, %d term-days", out["term"].nunique(), len(out))
     return out

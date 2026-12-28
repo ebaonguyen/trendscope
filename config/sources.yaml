@@ -142,12 +142,14 @@ youtube_terms:
 
 # GDELT news coverage (trendscope/ingest/gdelt.py, no key): articles per day mentioning each category's
 # `gdelt` terms, from news sites worldwide. Multi-word terms are matched as exact phrases.
-# One request per term every 5 seconds (GDELT's limit), so 30 terms take about 2.5 minutes.
+# One try per term, 10 seconds apart, until max_seconds is up. GDELT refuses most requests from GitHub's
+# servers, so a run lands only some of the terms; each day starts at a different one.
 news:
   gdelt:
     language: english     # sourcelang filter; remove to count every language GDELT translates
     country: null         # e.g. US to count only US outlets (GDELT country codes)
     days: 90              # GDELT's DOC API keeps a rolling 3 months
+    max_seconds: 300      # stop here, so a slow GDELT can't use up the daily run's 45 minutes
 
 # Hacker News is general tech news, so it gets its own category.
 hackernews:

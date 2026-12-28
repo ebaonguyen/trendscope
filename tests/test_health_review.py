@@ -64,3 +64,15 @@ def test_review_log_keeps_verdicts_and_scores_precision(tmp_path, monkeypatch):
     assert (prec["real"], prec["noise"], prec["unmarked"]) == (1, 2, 1)
     assert round(prec["precision"], 2) == 0.33
     assert review.blocklist_suggestions(log) == ["lol"]   # "weekend" is already blocked
+
+
+def test_a_time_limited_source_alerts_only_when_it_lands_nothing(tmp_path, monkeypatch):
+    files = {}
+    for day, n in [(1, 800), (2, 800), (3, 800), (4, 70)]:
+        path = tmp_path / f"{day}.parquet"
+        pd.DataFrame({"x": range(n)}).to_parquet(path)
+        files[date(2026, 12, day)] = path
+    monkeypatch.setattr(health.storage, "SCHEMAS", {"gdelt_news": None})
+    monkeypatch.setattr(health.storage, "run_files", lambda _: files)
+    assert health.check(date(2026, 12, 4))["status"].item() == "ok"
+    assert health.check(date(2026, 12, 5))["status"].item().startswith("ALERT: no rows")
