@@ -30,13 +30,13 @@ st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
 SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00b894",
                  "google_trends": "#6a4ce2", "youtube": "#ec4647",
                  "youtube_views": "#008a17", "steam_players": "#f2a600", "steam_charts": "#f2a600",
-                 "twitch_viewers": "#6a4ce2", "roblox_players": "#ec4647", "imgflip": "#f47230",
+                 "twitch_viewers": "#6a4ce2", "roblox_players": "#ec4647",
                  "tmdb": "#01b4e4", "trakt": "#ed1c24", "lastfm": "#b90000",
                  "apple_music": "#fa2d48", "apple_podcasts": "#9933cc", "apple_apps": "#0d96f6",
                  "anilist": "#02a9ff", "openlibrary": "#7a5c3e", "google_trending": "#34a853",
                  "gdelt": "#7a5c3e", "polymarket": "#2e5cff", "nyt": "#121212"}
 # Sources that share a hue get a line style too, so color is never the only cue.
-SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash", "roblox_players": "dot", "imgflip": "dash",
+SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash", "roblox_players": "dot",
                "trakt": "dash", "lastfm": "dot", "apple_podcasts": "dash",
                "anilist": "dot", "gdelt": "dash",
                "polymarket": "dash"}
@@ -44,7 +44,7 @@ SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "
                  "google_trends": "Google Trends", "youtube": "YouTube Shorts",
                  "youtube_views": "YouTube views", "steam_players": "Steam players",
                  "steam_charts": "Steam charts", "twitch_viewers": "Twitch viewers",
-                 "roblox_players": "Roblox players", "imgflip": "Imgflip templates",
+                 "roblox_players": "Roblox players",
                  "tmdb": "TMDB", "trakt": "Trakt", "lastfm": "Last.fm", "apple_music": "Apple Music",
                  "apple_podcasts": "Apple Podcasts", "apple_apps": "App Store", "anilist": "AniList",
                  "openlibrary": "Open Library", "google_trending": "Google Trending now",
@@ -84,7 +84,6 @@ COUNT_LABELS = {"reddit": "Reddit posts", "youtube": "YouTube Shorts",
                 "hackernews": "HN stories", "wikipedia": "Wikipedia pageview days", "wikipedia_top": "Wikipedia top-article rows",
                 "google_trends": "Google Trends points", "steam": "Steam game-days", "twitch": "Twitch game-days",
                 "youtube_view_snapshots": "YouTube view snapshots", "roblox": "Roblox game-days",
-                "imgflip": "Imgflip template-days",
                 "gdelt": "GDELT news term-days",
                 **{s: f"{SOURCE_LABELS[s]} chart rows" for s in CHART_SOURCES}}
 
@@ -140,20 +139,6 @@ def show_shorts():
                 "views": st.column_config.NumberColumn(format="%d"),
                 "like_rate": st.column_config.NumberColumn("like rate", format="percent"),
             })
-
-
-def show_memes():
-    img = memes[memes["source"] == "imgflip"] if not memes.empty else memes
-    st.caption("Catchphrases and video formats (e.g. \"in this town\") are found as phrases in YouTube Shorts "
-               "and Reddit posts. Add phrases to always track in config/phrases.txt.")
-    if not img.empty:
-        st.markdown("**Imgflip top templates** (most captioned, last 30 days)")
-        st.dataframe(img[["rank", "item", "change", "value", "url"]], width="stretch", hide_index=True,
-                     column_config={"item": "template",
-                                    "change": st.column_config.NumberColumn("places climbed (7d)", format="%+d",
-                                                                            help="Empty = new on the chart, or no earlier snapshot yet"),
-                                    "value": st.column_config.NumberColumn("captions (all time)", format="%d"),
-                                    "url": st.column_config.LinkColumn("image", display_text="view")})
 
 
 def show_games():
@@ -359,7 +344,6 @@ def page_platforms():
     # Which platform panels belong to which category ("Everything" shows them all as tabs).
     _platforms = [
         (":material/smart_display: YouTube Shorts", show_shorts, not _in_cat(shorts).empty),
-        (":material/mood: Memes", show_memes, cat in (ALL, "memes_internet", "memes_formats") and not memes.empty),
         (":material/sports_esports: Games", show_games, cat in (ALL, "games") and not (games.empty and games_today.empty)),
         (":material/leaderboard: Charts", show_charts, not _in_cat(charts_today).empty),
     ]
@@ -446,8 +430,7 @@ def page_data():
                 "usual_rows": st.column_config.NumberColumn("usual (median of last 14 runs)", format="%d"),
                 "last_data": "last data"})
         st.caption("New sources warm up for 10 days of data before their trends are scored. "
-                   "YouTube, Steam, Twitch, Roblox and Imgflip "
-                   "can't look back, so they need about 10 daily runs.")
+                   "YouTube, Steam, Twitch and Roblox can't look back, so they need about 10 daily runs.")
         if not status.empty:
             st.dataframe(status.assign(source=status["source"].replace(SOURCE_LABELS))
                          [["source", "days_of_history", "status"]], width="stretch", hide_index=True)

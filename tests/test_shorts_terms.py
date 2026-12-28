@@ -29,6 +29,8 @@ def test_clean_description_drops_links_socials_and_credits():
            "Song: Some Track - Artist\nBusiness: me@mail.com\n#matcha #croissant @friend www.shop.com")
     assert youtube.clean_description(raw) == "Trying the new matcha croissant"
 
+    assert youtube.clean_description("New horror map\n--Socials--\nPlease check out my socials!:") == "New horror map"
+
 
 def test_hashtags_from_title_and_description_in_order():
     assert youtube.hashtags("Dubai chocolate #DubaiChocolate #shorts", "so good #shorts #pistachio") == [

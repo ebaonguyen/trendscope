@@ -237,7 +237,6 @@ COUNT_TABLES = {
     "steam": ("stg_steam_players", "signal_date"),
     "steam_tracked": ("stg_steam_tracked", "signal_date"),
     "twitch": ("stg_twitch_games", "signal_date"), "roblox": ("stg_roblox_games", "signal_date"),
-    "imgflip": ("stg_imgflip_templates", "signal_date"),
     "youtube_view_snapshots": ("stg_yt_video_stats", "snapshot_date"),
 }
 
@@ -312,47 +311,26 @@ def games_rising() -> pd.DataFrame:
 
 
 def memes_now(top_k: int = 30) -> pd.DataFrame:
-    """Latest Imgflip templates and Roblox games, with their change over the last week.
+    """Latest Roblox games by live players, with their change vs the oldest snapshot of the last 7 days.
 
-    Shown on the dashboard from the first run, while these sources warm up for scoring.
-      imgflip    rank today, places climbed since the oldest snapshot of the last 7 days (null = new)
-      roblox     live players today vs the oldest snapshot of the last 7 days
+    Shown on the dashboard from the first run, while Roblox warms up for scoring.
     """
     df = _read(f"""
-        with img as (
-            select *, max(signal_date) over () as latest from stg_imgflip_templates
-        ),
-        img_prev as (
-            select template_id, rank as prev_rank from img
-            where signal_date = (select min(signal_date) from img where signal_date >= latest - 7)
-              and signal_date < latest
-        ),
-        imgflip as (
-            select 'imgflip' as source, i.template as item, i.rank, i.captions::double as value,
-                   (p.prev_rank - i.rank)::double as change, i.url
-            from img i left join img_prev p using (template_id)
-            where i.signal_date = i.latest
-            order by i.rank limit {top_k}
-        ),
-        rbx as (
+        with rbx as (
             select *, max(signal_date) over () as latest from stg_roblox_games
         ),
         rbx_prev as (
             select universe_id, players as prev_players from rbx
             where signal_date = (select min(signal_date) from rbx where signal_date >= latest - 7)
               and signal_date < latest
-        ),
-        roblox as (
-            select 'roblox' as source, r.game as item,
-                   row_number() over (order by r.players desc) as rank, r.players::double as value,
-                   r.players / nullif(p.prev_players, 0) - 1 as change,
-                   'https://www.roblox.com/games/start?universeId=' || r.universe_id as url
-            from rbx r left join rbx_prev p using (universe_id)
-            where r.signal_date = r.latest
-            order by r.players desc limit {top_k}
         )
-        select * from imgflip union all by name
-        select * from roblox
+        select 'roblox' as source, r.game as item,
+               row_number() over (order by r.players desc) as rank, r.players::double as value,
+               r.players / nullif(p.prev_players, 0) - 1 as change,
+               'https://www.roblox.com/games/start?universeId=' || r.universe_id as url
+        from rbx r left join rbx_prev p using (universe_id)
+        where r.signal_date = r.latest
+        order by r.players desc limit {top_k}
     """)
     storage.write_mart("memes_now", df)
     return df

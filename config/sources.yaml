@@ -26,7 +26,6 @@ categories:
 
   # Catchphrases and video formats (e.g. the Roblox "in this town" format). `phrases: true` also
   # counts 3-4 word phrases and "quoted phrases" in this category's posts, stopwords included.
-  # Imgflip templates land here too.
   memes_formats:
     phrases: true
     subreddits: [MemeTemplatesOfficial, MemeEconomy, RobloxMemes]

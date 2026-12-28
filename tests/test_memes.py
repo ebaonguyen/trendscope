@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 from trendscope import features
-from trendscope.ingest import imgflip, roblox
+from trendscope.ingest import roblox
 from trendscope.ml import quality, scoring
 
 AS_OF = date(2026, 12, 14)
@@ -77,20 +77,6 @@ def test_memes_category_capped_on_leaderboard():
 
 
 # ---------- sources ----------
-
-def test_imgflip_ranks_templates(monkeypatch):
-    monkeypatch.setattr(imgflip, "get_json", lambda url, **_: {"success": True, "data": {"memes": [
-        {"id": "181913649", "name": "Drake Hotline Bling", "captions": 1500000, "url": "u1"},
-        {"id": "87743020", "name": "Two Buttons", "captions": 900000, "url": "u2"}]}})
-    df = imgflip.ingest()
-    assert list(df["rank"]) == [1, 2] and df.iloc[0]["name"] == "Drake Hotline Bling"
-    assert df.iloc[1]["captions"] == 900000
-
-
-def test_imgflip_failure_gives_no_rows(monkeypatch):
-    monkeypatch.setattr(imgflip, "get_json", lambda url, **_: None)
-    assert imgflip.ingest().empty
-
 
 def test_roblox_keeps_best_player_count_per_game(monkeypatch):
     monkeypatch.setattr(roblox, "_cfg", lambda: {"sorts": ["top-playing-now", "top-trending"]})

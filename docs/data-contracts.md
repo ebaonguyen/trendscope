@@ -60,7 +60,7 @@ A source that lands posts (`id, source, category, channel, created_at, title, bo
 7. Config under `config/sources.yaml`, a test with a recorded API payload (no network in tests; see
    `tests/test_gdelt.py`), README source list.
 
-A level/chart source instead goes through `int_chart_signals` / `int_game_signals` / `int_meme_signals`, plus
+A level/chart source instead goes through `int_chart_signals` / `int_game_signals`, plus
 `config.CHART_SOURCES` (and `BUZZ_CHART_SOURCES`) and the matching `accepted_values` list.
 `health.check` and `datacheck` pick up any dataset in `SCHEMAS` automatically; put rarely-written ones in
 `health.SKIP` / `datacheck.NO_GAP_CHECK`.
