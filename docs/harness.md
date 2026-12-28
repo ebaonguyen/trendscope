@@ -59,6 +59,12 @@ only changes leaderboard settings adds ~1 s. Research code lives in `experiments
 | `data-quality-auditor` | audits: spam, chain posts, generic terms, spikes, gaps, leakage | datacheck, evidence |
 | `trend-investigator` | explaining terms, classifying, verdict suggestions | evidence, web search |
 
+Seven more skills decide what to do and whether it worked: `design-principles`, `project-goals`, `empirical-research`,
+`subtract-before-you-add`, `fix-root-causes`, `prove-it-works` and `show-me-your-work`. When to use each is in
+`CLAUDE.md`; how they did on six real decisions is in
+[framework-evaluation.md](agent-work/framework-evaluation.md). The last four are based on
+[pstack](https://github.com/poteto/plugins/tree/main/pstack) (MIT, `.claude/skills/LICENSE.pstack`).
+
 Skills hold procedures; facts live in docs (linked, not copied); deterministic checks live in scripts.
 Not built: `trendscope-architecture` (CLAUDE.md + README cover it; a skill would duplicate them) and a
 `source-researcher` skill (the evaluation rubric is in the source-researcher agent and the first step of the

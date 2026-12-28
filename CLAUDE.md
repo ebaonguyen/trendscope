@@ -33,6 +33,37 @@ detection settings · `data/review/leaderboard_review.csv` hand labels (owner ed
 - Report results as: changed / tested (command → result) / failed / not tested and why / risks / approval needed.
   Only claim what a command actually showed.
 
+## Making decisions
+Seven skills decide what is worth doing and whether it worked. Invoke each when its question comes up:
+
+| Question | Skill |
+|---|---|
+| Is this idea, source or algorithm worth it? | `empirical-research` |
+| Do we already have it, or can something go instead? | `subtract-before-you-add` |
+| Which goal does it move, from what baseline? | `project-goals` |
+| Which option fits, when good things conflict? | `design-principles` |
+| Why is this wrong? | `fix-root-causes` |
+| Did it really work? | `prove-it-works` |
+| Can someone check this later? | `show-me-your-work` |
+
+They combine in this order: open the log → research or diagnose → choose → build → prove → close the log.
+- **New or changed scoring:** empirical-research, project-goals, design-principles, prove-it-works, show-me-your-work.
+- **Recurring false positive or failure:** fix-root-causes, prove-it-works, show-me-your-work.
+- **New source:** empirical-research, subtract-before-you-add, project-goals, design-principles, and a log if it's a real candidate.
+- **Small fix:** prove-it-works alone.
+
+The other skills say how to do the work here (collectors, experiments, backtests, audits, term lookups).
+
+**Needs Eric's approval:** production scoring and filters; adding or removing a source, dashboard page, dependency or
+paid/AI service; workflow changes; trading a labelled-real trend for less noise; changes to the principles or to
+targets. Research, experiments, docs, tests and bug fixes that leave the board unchanged don't.
+
+**Conflicts:** use the order in [design-principles.md](docs/principles/design-principles.md#when-principles-conflict).
+If it doesn't settle the choice, bring Eric the options with one recommendation. Rules in this file win over any skill.
+
+**Upkeep:** when a change makes a number in the principles or [project-goals.md](docs/goals/project-goals.md) stale, fix
+it in the same change. Propose a new principle only from a decision the current ones couldn't settle.
+
 ## Where knowledge lives (load only what the task needs)
 - Data rules and source touch points: `docs/data-contracts.md`
 - Scoring formulas and known weaknesses: `docs/scoring-methodology.md`
