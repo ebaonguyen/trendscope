@@ -17,14 +17,14 @@ Most noise on the board is ordinary words. Word frequency, capitalization and ti
 Option 2, Gemini's free tier. It is optional: without `GEMINI_API_KEY`, or on any error, the board is unchanged.
 
 ## Reasoning
-A board is under 50 terms, so it takes about one request a day. The free tier has no billing account, so it can't cost
+A board is under 50 terms, so it takes about two requests a day. The free tier has no billing account, so it can't cost
 money. The model only sorts terms into fixed kinds; code decides what happens to them.
 
 ## Consequences
-- It starts with `reject: []` (answers recorded, nothing removed). The bar for rejecting terms, set before the first run:
-  at least 40% of noise rejected and at most 5% of real or too_late terms lost (`python -m trendscope.ml.ai_check`).
-  Two runs disagree: rejecting `filler` removes 37% then 44%, and loses 1 then 3 of 70, so a single answer is not reliable. Turning it on anyway is the owner's
-  call. See `experiments/runs/ai_check_2026_12/notes.md`.
+- The bar for rejecting terms, set before the first run: at least 40% of noise rejected and at most 5% of real or
+  too_late terms lost (`python -m trendscope.ml.ai_check`). Single answers vary between runs, so each question is asked
+  twice and only matching answers count. That removes 39% of noise and loses 1 of 70: a near miss the owner accepted on
+  Dec 28, so `reject: [filler]` is on. See `experiments/runs/ai_check_2026_12/notes.md`.
 - Model names get retired. When one does, requests fail, a warning is logged and the board goes back to no AI check.
 - Terms and public post titles go to Google, which may use free-tier data to improve its products. Never send anything else.
 - Backtests don't include it: replaying it would need a request per past day.
