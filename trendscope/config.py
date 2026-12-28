@@ -19,7 +19,7 @@ DBT_DIR = REPO_DIR / "dbt"
 os.environ.setdefault("TRENDSCOPE_DATA", str(DATA_DIR.resolve()))
 os.environ.setdefault("TRENDSCOPE_REPO", str(REPO_DIR))
 
-# Reddit, Wikimedia and Bluesky all ask API clients for a descriptive User-Agent.
+# Reddit and Wikimedia ask API clients for a descriptive User-Agent.
 USER_AGENT = os.environ.get(
     "TRENDSCOPE_USER_AGENT", "trendscope/0.2 (open-source trend detection pipeline)"
 )
@@ -27,10 +27,10 @@ USER_AGENT = os.environ.get(
 
 # Sources from trendscope/ingest/charts.py (also listed in dbt/models/schema.yml's accepted_values test).
 CHART_SOURCES = ("tmdb", "trakt", "lastfm", "apple_music", "apple_podcasts", "apple_apps", "anilist", "openlibrary",
-                 "google_trending", "bluesky_trending", "polymarket", "nyt")
+                 "google_trending", "polymarket", "nyt")
 # Chart sources that measure talk or bets rather than people searching, reading, watching or playing,
 # so they count as buzz, not demand, in the leaderboard's evidence label.
-BUZZ_CHART_SOURCES = ("bluesky_trending", "polymarket")
+BUZZ_CHART_SOURCES = ("polymarket",)
 
 
 @lru_cache

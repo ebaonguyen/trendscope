@@ -302,6 +302,7 @@ def fill_censored(top: pd.DataFrame) -> pd.DataFrame:
 # Sources that share their underlying content or audience count once when they agree: YouTube posts and
 # YouTube views are the same videos, Bluesky's trending list is computed from Bluesky posts, Steam's charts
 # and player counts are the same store. A source not listed is its own family.
+# Bluesky was removed in Dec 2026; its handling stays so the frozen Dec 20 baseline still replays (here and in quality.py).
 SOURCE_FAMILIES = {
     "youtube": "youtube", "youtube_views": "youtube",
     "bluesky": "bluesky", "bluesky_trending": "bluesky",

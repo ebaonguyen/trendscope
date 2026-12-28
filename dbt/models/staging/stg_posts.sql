@@ -8,8 +8,6 @@ with unioned as (
     union all by name
     select * from {{ source('raw', 'hn_posts') }}
     union all by name
-    select * from {{ source('raw', 'bsky_posts') }}
-    union all by name
     select * from {{ source('raw', 'youtube_posts') }}
 )
 
@@ -20,7 +18,6 @@ select
     channel,
     -- who posted it, so one account spamming a word counts once (see int_term_daily)
     case source
-        when 'bluesky' then regexp_extract(url, 'profile/([^/]+)/', 1)
         when 'youtube' then channel
     end                                  as author,
     created_at,

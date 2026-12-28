@@ -1,5 +1,5 @@
 -- One tidy daily signal table for the ML step, one row per date/source/category/term:
---   text share of posts (Reddit, HN, Bluesky, YouTube), YouTube view velocity (log-scaled),
+--   text share of posts (Reddit, HN, YouTube), YouTube view velocity (log-scaled),
 --   game players/viewers/chart positions (Steam, Twitch, Roblox), meme templates (Imgflip),
 --   media/app/search charts, Wikipedia pageviews, Google Trends interest
 --   and GDELT news article counts.

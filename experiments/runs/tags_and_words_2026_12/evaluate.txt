@@ -1,0 +1,22 @@
+baseline           rows/day  5.8 | real 26 noise 16 precision 0.51 (n=51) | auc 0.569 [0.389, 0.733] top3 0.758 top1 noise 2 | hold 0.336 (n=131)
+titles_10          rows/day  5.6 | real 27 noise 13 precision 0.551 (n=49) | auc 0.583 [0.387, 0.766] top3 0.761 top1 noise 2 | hold 0.336 (n=131)
+    dropped: anythingbutghosts [?], bhoot wala [noise], funnyvideo finger [?], funnyvideo gameplay [?], gameplay finger [?], played rose [?], played sakura [noise], runner up's [?], shortsfunny videogame [noise], socials [?], train chhotu [unsure]
+    added: avengers [?], dada [?], ghosts trailer [?], gta [real], shortsfeed [?], sonic [?]
+titles_05          rows/day  5.6 | real 27 noise 13 precision 0.551 (n=49) | auc 0.583 [0.387, 0.766] top3 0.761 top1 noise 2 | hold 0.336 (n=131)
+    dropped: bhoot wala [noise], funnyvideo finger [?], funnyvideo gameplay [?], gameplay finger [?], played rose [?], played sakura [noise], runner up's [?], shortsfunny videogame [noise], socials [?], train chhotu [unsure]
+    added: avengers [?], dada [?], gta [real], official music [?], shortsfeed [?], sonic [?]
+titles_20          rows/day  5.6 | real 27 noise 14 precision 0.54 (n=50) | auc 0.562 [0.374, 0.735] top3 0.75 top1 noise 2 | hold 0.336 (n=131)
+    dropped: anythingbutghosts [?], bhoot wala [noise], funnyvideo finger [?], funnyvideo gameplay [?], gameplay finger [?], played rose [?], played sakura [noise], rashmika [?], rashmikamandanna [?], runner up's [?], shortsfunny videogame [noise], socials [?], train chhotu [unsure]
+    added: avengers [?], ghosts trailer [?], gta [real], mysaa [?], rashmika mandanna [noise], shortsfeed [?], sonic [?]
+phrases            rows/day  5.8 | real 26 noise 16 precision 0.51 (n=51) | auc 0.569 [0.389, 0.733] top3 0.758 top1 noise 2 | hold 0.336 (n=131)
+phrases_zipf_3     rows/day  5.7 | real 26 noise 15 precision 0.52 (n=50) | auc 0.542 [0.36, 0.715] top3 0.758 top1 noise 2 | hold 0.336 (n=131)
+    dropped: compiler [noise]
+titles_10_phrases  rows/day  5.6 | real 27 noise 13 precision 0.551 (n=49) | auc 0.583 [0.387, 0.766] top3 0.761 top1 noise 2 | hold 0.336 (n=131)
+    dropped: anythingbutghosts [?], bhoot wala [noise], funnyvideo finger [?], funnyvideo gameplay [?], gameplay finger [?], played rose [?], played sakura [noise], runner up's [?], shortsfunny videogame [noise], socials [?], train chhotu [unsure]
+    added: avengers [?], dada [?], ghosts trailer [?], gta [real], shortsfeed [?], sonic [?]
+titles_10_names_only rows/day  5.4 | real 26 noise 11 precision 0.565 (n=46) | auc 0.6 [0.39, 0.79] top3 0.815 top1 noise 2 | hold 0.336 (n=125)
+    dropped: anythingbutghosts [?], bhoot wala [noise], discrete [noise], encryption [real], funnyvideo finger [?], funnyvideo gameplay [?], gameplay finger [?], internet friends [noise], played rose [?], played sakura [noise], runner up's [?], shortsfunny videogame [noise], socials [?], train chhotu [unsure]
+    added: avengers [?], dada [?], ghosts trailer [?], gta [real], shortsfeed [?], sonic [?]
+titles_10_names_only_zipf_3 rows/day  5.4 | real 26 noise 10 precision 0.578 (n=45) | auc 0.563 [0.35, 0.765] top3 0.815 top1 noise 2 | hold 0.336 (n=125)
+    dropped: anythingbutghosts [?], bhoot wala [noise], compiler [noise], discrete [noise], encryption [real], funnyvideo finger [?], funnyvideo gameplay [?], gameplay finger [?], internet friends [noise], played rose [?], played sakura [noise], runner up's [?], shortsfunny videogame [noise], socials [?], train chhotu [unsure]
+    added: avengers [?], dada [?], ghosts trailer [?], gta [real], shortsfeed [?], sonic [?]

@@ -15,7 +15,7 @@ from .. import review, storage
 from ..config import CHART_SOURCES, DATA_DIR, WAREHOUSE, categories, detection
 from ..features import extract_terms
 from ..ingest import google_trends
-from . import clustering, quality, scoring
+from . import clustering, formats, quality, scoring
 from . import games_rising as rising
 
 log = logging.getLogger(__name__)
@@ -39,6 +39,23 @@ def load_posts(since: date) -> pd.DataFrame:
     return df
 
 
+def load_shorts_posts(since: date) -> pd.DataFrame:
+    """YouTube posts with the category whose search found them (formats.still_popular)."""
+    df = _read("""select post_id, category, channel, post_date as date, title, text, score
+                  from stg_posts where source = 'youtube' and post_date >= ?""", [since])
+    df["date"] = pd.to_datetime(df["date"]).dt.date
+    return df
+
+
+def still_popular(as_of: date, cfg: dict) -> pd.DataFrame:
+    """Established meme formats as of a day (`detection.still_popular`); empty when it's off."""
+    c = cfg.get("still_popular") or {}
+    if not c.get("enabled"):
+        return pd.DataFrame(columns=formats.COLS)
+    days = c.get("window_days", formats.DEFAULTS["window_days"])
+    return formats.still_popular(load_shorts_posts(as_of - timedelta(days=days)), as_of, c, cfg["recent_days"])
+
+
 def default_as_of() -> date:
     # Wikipedia publishes a day late, so score through yesterday (UTC) for every source.
     return datetime.now(UTC).date() - timedelta(days=1)
@@ -57,8 +74,8 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict,
                    posts: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Clean and score every series as of a day. Pure (no writes), so the backtest can replay history.
 
-    posts (load_posts, any range; only days <= as_of are read): needed for `detection.generic_terms`;
-    without them no term is rejected as generic. Returns (scores, source status); rejected series stay in
+    posts (load_posts, any range; only days <= as_of are read): needed for `detection.generic_terms`
+    and `tag_only_terms`; without them those two reject nothing. Returns (scores, source status); rejected series stay in
     scores with a `rejected_reason`.
     """
     sig, status = quality.clean_signals(sig, as_of, cfg["recent_days"])
@@ -78,16 +95,21 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict,
     scores = pd.concat([p for p in parts if not p.empty] or [pd.DataFrame()], ignore_index=True)
     scores = _source_filters(scores, overrides)
     scores = quality.flag_generic_terms(scores, posts, as_of, cfg["recent_days"], cfg.get("generic_terms"))
+    scores = quality.flag_tag_only_terms(scores, posts, as_of, cfg["recent_days"], cfg.get("tag_only_terms"))
     return quality.flag_copied_posts(scores, cfg.get("copied_posts")), status
 
 
 def filter_posts(cfg: dict, since: date) -> pd.DataFrame | None:
-    """Posts the generic-term check reads (its sources only), or None when the check is off."""
-    g = cfg.get("generic_terms") or {}
-    if not g.get("enabled"):
+    """Posts the generic-term and tag-only checks read (their sources only), or None when both are off."""
+    g, sources = cfg.get("generic_terms") or {}, set()
+    if g.get("enabled"):
+        sources |= set(g.get("sources", quality.GENERIC_DEFAULTS["sources"]))
+    if (cfg.get("tag_only_terms") or {}).get("enabled"):
+        sources.add("youtube")
+    if not sources:
         return None
     posts = load_posts(since)
-    return posts[posts["source"].isin(g.get("sources", quality.GENERIC_DEFAULTS["sources"]))]
+    return posts[posts["source"].isin(sources)]
 
 
 def _source_filters(scores: pd.DataFrame, overrides: dict) -> pd.DataFrame:
@@ -126,7 +148,7 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
 
 
 REJECTED_COLS = ["as_of", "term", "source", "category", "rejected_reason", "generic_zipf", "name_share",
-                 "story_share", "story_terms", "text_share", "emergence_score", "zscore", "velocity", "recent_docs"]
+                 "story_share", "story_terms", "text_share", "title_share", "emergence_score", "zscore", "velocity", "recent_docs"]
 
 
 def _write_rejected(scores: pd.DataFrame, as_of: date) -> None:
@@ -152,6 +174,10 @@ def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
     board["gt_confirmed"] = pd.NA
     if cfg.get("confirm_with_google_trends") and not board.empty:
         board = _confirm_with_google_trends(board, as_of, cfg)
+    found = still_popular(as_of, cfg)
+    board = formats.add_to_board(board, found, cfg.get("leaderboard", {}).get("min_score", 10.0))
+    for f in found.itertuples():  # every spelling's posts, not only the spaced phrase's
+        hits[f.term] = posts.index[(posts["source"] == "youtube") & posts["id"].isin(f.posts)].tolist()
     board = scoring.label_trends(board, _chain_share(board, as_of, cfg["recent_days"]))
     board = clustering.cluster_terms(board, posts, hits)
     board["as_of"] = as_of

@@ -1,0 +1,26 @@
+# Does scoring post sources on counts, and dropping the "new" bonus, put real trends above noise?
+id: ranking_2026_12
+hypothesis: >
+  A labelled-real term outranks a labelled-noise term about half the time. Two parts of the score reward thin
+  evidence. (1) score_z compares a 3-day mean of shares with a daily spread, so a small sample on a short, empty
+  baseline maxes it out (yarn: z 10, but G2 15, i.e. 3.9 standard errors on the counts). sqrt(G2) is the
+  same kind of number computed from the counts. (2) The 1.15 "new" bonus goes to every term of a source that just
+  finished warming up (known weakness 9). Fixing both raises rank_auc without losing real terms.
+# Chosen after reading per-feature AUCs on the board's labels, so rank_auc here is IN-SAMPLE. The checks that
+# weren't looked at when this was written are in experiments/runs/ranking_2026_12/validate.py:
+#   held-out: labelled terms the model scored but never put on the baseline board (review log + missed_trends.csv)
+#   label-free: do higher-ranked flags hold their rise more often than lower-ranked ones?
+# Adopt only if rank_auc rises by >= 0.05 AND the held-out AUC doesn't fall AND every guardrail passes.
+primary_metric: rank_auc
+guardrails: [top3_precision, top1_noise, recall_labelled, hold_rate]   # none worse; hold_rate by <= 5 points
+start: 2026-11-24
+end: 2026-12-24      # held is judged up to Dec 17 only; the later days carry the newest labels
+horizon: 7
+variants:
+  - name: baseline
+  - name: no_novelty
+    scores_transform: experiments.variants.ranking:no_novelty
+  - name: counts_z
+    scores_transform: experiments.variants.ranking:counts_z
+  - name: counts_z_no_novelty
+    scores_transform: experiments.variants.ranking:counts_z_no_novelty

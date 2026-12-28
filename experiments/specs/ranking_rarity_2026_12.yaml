@@ -1,0 +1,23 @@
+# Round 2 of ranking_2026_12, which failed its rule. Does scaling down everyday words fix the order?
+id: ranking_rarity_2026_12
+hypothesis: >
+  The numbers can't tell "yarn" from "kirby": on Bluesky every part of the score is a coin flip between real and
+  noise. What the noise has in common is that it's ordinary English (yarn, cranberry, remake, fest). Scaling
+  one-word terms from post sources down by how common the word is (up to 25% or 50% at Zipf 4) puts named things
+  first, without removing anything from the board.
+# Every existing label had been read before this was written, so ALL label metrics here are IN-SAMPLE, including
+# the off-board terms that were held out in round 1. The blind test is labels given after this spec is committed.
+# Same adoption rule as round 1, plus: the blind labels must agree.
+primary_metric: rank_auc
+guardrails: [top3_precision, top1_noise, recall_labelled, hold_rate]
+start: 2026-11-24
+end: 2026-12-24
+horizon: 7
+variants:
+  - name: baseline
+  - name: rarity_25
+    scores_transform: experiments.variants.ranking:rarity_25
+  - name: rarity_50
+    scores_transform: experiments.variants.ranking:rarity_50
+  - name: rarity_50_counts
+    scores_transform: experiments.variants.ranking:rarity_50_counts

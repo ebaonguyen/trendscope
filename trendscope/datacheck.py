@@ -33,7 +33,7 @@ from .config import MARTS_DIR
 
 # Columns that identify a row inside one run file. Datasets not listed are checked for exact duplicates only.
 KEYS = {
-    "reddit_posts": ["id"], "hn_posts": ["id"], "bsky_posts": ["id"], "youtube_posts": ["id"],
+    "reddit_posts": ["id"], "hn_posts": ["id"], "youtube_posts": ["id"],
     "yt_video_stats": ["video_id", "fetched_at"], "yt_video_meta": ["video_id", "fetched_at"],
     "wiki_pageviews": ["date", "category", "term"], "wiki_top": ["date", "article"],
     "steam_apps": ["appid"],

@@ -12,7 +12,7 @@ file is the procedure.
 1. A new source needs the human's approval (task contract `approval_required`). Evaluate it first: what it
    measures that existing sources don't, auth/quota, whether it can backfill, terms of use.
 2. Find the closest existing collector and copy its shape: posts → `ingest/hackernews.py` (paged API,
-   backfill) or `ingest/bluesky.py` (auth + queries); level/chart → `ingest/charts.py`; snapshot →
+   backfill) or `ingest/youtube.py` (key + queries); level/chart → `ingest/charts.py`; snapshot →
    `ingest/steam.py`. Don't invent a new pattern.
 
 ## Implementing

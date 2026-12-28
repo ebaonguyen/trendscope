@@ -143,3 +143,11 @@ nba
 mlb
 nhl
 ncaa
+
+# marked noise in the Dec 2026 review: everyday topics, not an event, entity or thing
+box office
+crochet
+internet meme
+
+# YouTube feed tags
+shortsfeed

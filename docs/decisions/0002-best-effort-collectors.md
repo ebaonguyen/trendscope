@@ -5,7 +5,7 @@
 - **Revisit:** no
 
 ## Context and problem
-About 25 free APIs, several unofficial (pytrends, Roblox explore, Bluesky trending), break or rate-limit often.
+About 25 free APIs, several unofficial (pytrends, Roblox explore), break or rate-limit often.
 One failure must not cost the other sources' data, since snapshot sources can't backfill.
 
 ## Decision

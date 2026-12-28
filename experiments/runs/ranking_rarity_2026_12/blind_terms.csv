@@ -1,0 +1,42 @@
+term,category,source,as_of,kind,verdict
+pilates,activities_hobbies,gdelt,2026-11-24,board,too_late
+box office,media_entertainment,gdelt,2026-11-24,board,noise
+stanley cup,fashion_beauty,gdelt,2026-11-25,board,too_late
+pickleball,activities_hobbies,gdelt,2026-11-25,board,too_late
+crochet,activities_hobbies,gdelt,2026-11-26,board,noise
+internet meme,memes_formats,wikipedia,2026-11-30,board,noise
+warren buffett,tech_news,hackernews,2026-12-02,board,noise
+laravel,tech_news,hackernews,2026-12-02,board,noise
+advent,collectibles_toys,bluesky,2026-12-03,board,unsure
+pqc,tech_news,hackernews,2026-12-04,board,noise
+tls,tech_news,hackernews,2026-12-05,board,noise
+terraform,tech_news,hackernews,2026-12-11,board,noise
+buckeye police,memes_internet,bluesky,2026-12-22,board,noise
+rashmika mandanna,media_entertainment,youtube,2026-12-22,board,noise
+game played,games,youtube,2026-12-22,board,noise
+shortsfunny videogame,games,youtube,2026-12-22,board,noise
+train chhotu,games,youtube,2026-12-22,board,unsure
+kick challenge,memes_internet,bluesky,2026-12-22,board,noise
+played sakura,games,youtube,2026-12-22,board,noise
+zelda movie,media_entertainment,youtube,2026-12-23,board,real
+cool game,games,youtube,2026-12-23,board,noise
+harry potter,media_entertainment,bluesky,2026-12-24,board,real
+media trend,memes_internet,bluesky,2026-12-24,board,noise
+british royalty,memes_internet,bluesky,2026-12-24,board,noise
+gameplay ros,games,youtube,2026-12-24,board,noise
+game funnyvideo,games,youtube,2026-12-24,board,noise
+webassembly,tech_news,hackernews,2026-12-24,board,noise
+indie dev,games,bluesky,2026-12-21,off_board,noise
+royalty,memes_internet,bluesky,2026-12-24,off_board,noise
+knit,activities_hobbies,bluesky,2026-12-21,off_board,noise
+sunscreen,fashion_beauty,bluesky,2026-12-20,off_board,noise
+stitch,activities_hobbies,bluesky,2026-12-18,off_board,unsure
+clone,games,bluesky,2026-12-22,off_board,noise
+buckeye,memes_internet,bluesky,2026-12-22,off_board,noise
+indie devs,games,bluesky,2026-12-24,off_board,too_late
+squishy toys,collectibles_toys,bluesky,2026-12-21,off_board,real
+spotify,media_entertainment,bluesky,2026-12-23,off_board,too_late
+crochet hook,activities_hobbies,bluesky,2026-12-23,off_board,noise
+claude,tech_news,hackernews,2026-12-21,off_board,too_late
+huang's,tech_news,hackernews,2026-11-24,off_board,noise
+cyber,tech_news,hackernews,2026-11-30,off_board,noise

@@ -52,10 +52,10 @@ def blocklist() -> frozenset[str]:
 
 
 def query_terms() -> set[str]:
-    """Each Bluesky/YouTube search query, its words, and its #hashtag form."""
+    """Each YouTube search query, its words, and its #hashtag form."""
     out = set()
     for cfg in categories().values():
-        for q in cfg.get("bluesky_queries", []) + cfg.get("youtube_queries", []):
+        for q in cfg.get("youtube_queries", []):
             q = q.lower()
             out.update({q, q.replace(" ", "")} | set(q.split()))
     return out
@@ -150,7 +150,7 @@ def clean_signals(sig: pd.DataFrame, as_of: date, recent_days: int) -> tuple[pd.
 # ---------- generic dictionary words (post-scoring, needs the posts) ----------
 
 GENERIC_DEFAULTS = {"sources": ["hackernews"], "min_zipf": 3.5, "min_name_share": 0.6, "min_story_share": 0.6,
-                    "min_observations": 3, "story_lift": 5.0}
+                    "min_observations": 3, "story_lift": 5.0, "phrases": False}
 _WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'+&.-]*")
 
 
@@ -172,8 +172,12 @@ def zipf(term: str) -> float:
     return zipf_frequency(term, "en")
 
 
-def _forms(word: str) -> set[str]:
-    return {word, _singular(word), word + "s", word + "es"}
+def _least_common(term: str) -> float:
+    return min((zipf(w) for w in term.split()), default=0.0)
+
+
+def _forms(term: str) -> set[str]:
+    return {f for w in term.split() for f in (w, _singular(w), w + "s", w + "es")}
 
 
 def name_share(texts: list[str], word: str) -> tuple[float, int]:
@@ -218,17 +222,19 @@ def flag_generic_terms(scores: pd.DataFrame, posts: pd.DataFrame | None, as_of: 
     (Zipf >= min_zipf: "archive" 3.98; names like "skydive" 2.6 or "skibidi" 0 are never checked) and
     neither of two kinds of context says it's specific right now:
       * name:  capitalized mid-title in >= min_name_share of sentence-case mentions (>= min_observations)
-      * story: >= min_story_share of its posts share a top co-term (see story_share)
-    phrases.txt and watchlist seed terms are exempt. No posts (or disabled) -> no rejections.
+      * story: >= min_story_share of its posts share a top co-term (see story_share); None switches this off,
+        so only names count
+    With `phrases`, a phrase made only of such words ("internet friends") is checked too: every word must be
+    written as a name. phrases.txt and watchlist seed terms are exempt. No posts (or disabled) -> no rejections.
     """
     out = scores.assign(rejected_reason=pd.Series(pd.NA, index=scores.index, dtype=object))
     if not settings or not settings.get("enabled") or posts is None or posts.empty or scores.empty:
         return out
     cfg = {**GENERIC_DEFAULTS, **settings}
-    mine = out["source"].isin(cfg["sources"]) & ~out["term"].str.contains(" ")
+    mine = out["source"].isin(cfg["sources"]) & (cfg["phrases"] | ~out["term"].str.contains(" "))
     exempt = allowlist() | watchlist_terms()
     todo = out[mine & ~out["term"].isin(exempt)]
-    todo = todo[todo["term"].map(zipf) >= cfg["min_zipf"]]
+    todo = todo[todo["term"].map(_least_common) >= cfg["min_zipf"]]
     if todo.empty:
         return out
     recent = posts[posts["source"].isin(cfg["sources"]) & (posts["date"] <= as_of)
@@ -241,20 +247,56 @@ def flag_generic_terms(scores: pd.DataFrame, posts: pd.DataFrame | None, as_of: 
             mine_texts = [t for t, st in zip(texts, term_sets, strict=True) if r["term"] in st]
             if not mine_texts:
                 continue
-            z = zipf(r["term"])
-            names, n_obs = name_share(mine_texts, r["term"])
+            z = _least_common(r["term"])
+            names, n_obs = min(name_share(mine_texts, w) for w in r["term"].split())
             story, top = story_share(mine_texts, all_terms, len(texts), r["term"], cfg["story_lift"])
             out.loc[i, ["generic_zipf", "name_share", "story_share"]] = [round(z, 2), names, round(story, 2)]
             out.at[i, "story_terms"] = ", ".join(top)
             is_name = n_obs >= cfg["min_observations"] and names >= cfg["min_name_share"]
-            if is_name or story >= cfg["min_story_share"]:
+            need_story = cfg["min_story_share"]  # None = being about one story isn't enough
+            if is_name or (need_story is not None and story >= need_story):
                 continue
             name_txt = (f"written as a name in {names:.0%} of {n_obs} sentence-case mentions"
                         if n_obs else "no sentence-case mentions to tell if it's a name")
             out.at[i, "rejected_reason"] = (
                 f"generic word (Zipf {z:.1f} >= {cfg['min_zipf']}): {name_txt} (needs {cfg['min_name_share']:.0%}), "
                 f"{story:.0%} of its posts share one story"
-                + (f" ({', '.join(top)})" if top else "") + f" (needs {cfg['min_story_share']:.0%})")
+                + (f" ({', '.join(top)})" if top else "") + (f" (needs {need_story:.0%})" if need_story is not None else ""))
+    return out
+
+
+# ---------- terms only found in pasted tags (post-scoring, needs the posts) ----------
+
+TAG_ONLY_DEFAULTS = {"sources": ["youtube", "youtube_views"], "min_title_share": 0.1}
+
+
+def flag_tag_only_terms(scores: pd.DataFrame, posts: pd.DataFrame | None, as_of: date, recent_days: int,
+                        settings: dict | None) -> pd.DataFrame:
+    """Add `title_share` and set `rejected_reason` on YouTube terms almost no video says in its title.
+
+    Shorts channels paste one block of popular tags under unrelated videos ("bhoot wala", "played sakura",
+    "runner up's"), so its words rise together although no video is about them. The titles differ, so the
+    copied-posts check can't see it. title_share = recent videos with the term in the title / recent videos with
+    it anywhere; below min_title_share the term is a tag, not a topic. YouTube views reuse the same videos.
+    phrases.txt and watchlist seed terms are exempt, an existing reason is kept.
+    """
+    if not settings or not settings.get("enabled") or posts is None or posts.empty or scores.empty:
+        return scores
+    cfg = {**TAG_ONLY_DEFAULTS, **settings}
+    recent = posts[(posts["source"] == "youtube") & (posts["date"] <= as_of)
+                   & (posts["date"] > as_of - timedelta(days=recent_days))]
+    if recent.empty:
+        return scores
+    wanted = set(scores.loc[scores["source"].isin(cfg["sources"]), "term"])
+    titled = Counter(t for x in recent["title"].fillna("") for t in extract_terms(x, phrases=True) & wanted)
+    anywhere = Counter(t for x in recent["text"].fillna("") for t in extract_terms(x, phrases=True) & wanted)
+    share = scores["term"].map(lambda t: titled[t] / anywhere[t] if anywhere[t] else np.nan)
+    out = scores.assign(title_share=share.where(scores["source"].isin(cfg["sources"])))
+    tag_only = ((out["title_share"] < cfg["min_title_share"]) & out["rejected_reason"].isna()
+                & ~out["term"].isin(allowlist() | watchlist_terms()))
+    out.loc[tag_only, "rejected_reason"] = [
+        f"only in tags: {s:.0%} of the videos that mention it say it in the title (needs {cfg['min_title_share']:.0%})"
+        for s in out.loc[tag_only, "title_share"]]
     return out
 
 

@@ -14,7 +14,8 @@ For each category, over the Shorts uploaded in the last `recent_days`:
              merge with the spaced term (#icecream counts as "ice cream").
 3. Filters   the shared blocklist, search queries (every result of "blind box" says "blind box"),
              everyday English words, hashtag boilerplate (#shortsfeed, #viralvideo), non-English Shorts,
-             and terms that aren't at least 2x more common in this category than across all categories.
+             terms no recent title says (pasted tag blocks; config/phrases.txt terms are exempt), and terms
+             that aren't at least 2x more common in this category than across all categories.
              Terms found in (almost) the same Shorts collapse into the best-scored one.
 4. Rising    once a category has `min_baseline_days` of older uploads, a term's share of channels now
              is compared with its share in the 4 weeks before (smoothed by one channel). Terms below
@@ -49,6 +50,7 @@ DEFAULTS = {
     "description_weight": 0.5,
     "min_lift": 1.5,
     "min_specificity": 2.0,
+    "min_titles": 1,
     "top_k": 60,
     "max_per_category": 10,
 }
@@ -225,6 +227,10 @@ def rising_terms(shorts: pd.DataFrame, as_of: date | None = None, cfg: dict | No
         shorts=("video_id", "nunique"), views_per_day=("views_per_day", "sum"),
         median_views_per_day=("views_per_day", "median"), **{f"in_{f}": (f, "sum") for f in FIELDS})
     df = df.merge(reach.reset_index(), on=["category", "term"])
+    # Tags are pasted in blocks under unrelated videos ("2024tech", "customerservice"): someone has to say it.
+    df = df[(df["in_title"] >= cfg["min_titles"]) | df["term"].isin(quality.allowlist())]
+    if df.empty:
+        return pd.DataFrame()
     df["found_in"] = [" · ".join(f"{f} {int(r[f'in_{f}'])}" for f in FIELDS if r[f"in_{f}"])
                       for _, r in df.iterrows()]
     top = now.sort_values("views_per_day", ascending=False).drop_duplicates(["category", "term"])

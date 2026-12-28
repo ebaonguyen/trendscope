@@ -1,4 +1,4 @@
-# What to watch. Each category groups discovery sources (subreddits, Bluesky and YouTube Shorts searches),
+# What to watch. Each category groups discovery sources (subreddits, YouTube Shorts searches),
 # Wikipedia articles (daily pageviews), Google Trends seed terms, and GDELT news terms (articles per day).
 # Unknown or private subreddits are skipped with a warning, so it's safe to experiment.
 
@@ -8,7 +8,6 @@ categories:
     wikipedia: [Labubu, Pop_Mart, Squishmallows, Sonny_Angel, Funko]
     google_trends: [labubu, squishmallow, sonny angel, crybaby pop mart]
     gdelt: [labubu, pop mart, squishmallow, sonny angel, blind box]
-    bluesky_queries: ["blind box", "pop mart", "collectible", "squishy", "plushie"]
     youtube_queries: ["blind box unboxing", "squishy", "pop mart"]
 
   tech_gadgets:
@@ -16,7 +15,6 @@ categories:
     wikipedia: [Mechanical_keyboard, Keyboard_technology, Nothing_(company)]
     google_trends: [mechanical keyboard, keyboard switches, magnetic switches]
     gdelt: [mechanical keyboard, nothing phone, magnetic switches]
-    bluesky_queries: ["mechanical keyboard", "keyboard switches", "new gadget"]
     youtube_queries: ["keyboard asmr", "tech gadget"]
 
   memes_internet:
@@ -24,7 +22,6 @@ categories:
     wikipedia: [Brainrot, Italian_brainrot, Skibidi_Toilet]
     google_trends: [italian brainrot, 6 7 meme]
     gdelt: [italian brainrot, brainrot, skibidi]
-    bluesky_queries: ["meme", "brainrot", "viral trend"]
     youtube_queries: ["meme", "brainrot", "viral trend"]
 
   # Catchphrases and video formats (e.g. the Roblox "in this town" format). `phrases: true` also
@@ -36,7 +33,6 @@ categories:
     wikipedia: [Internet_meme, Know_Your_Meme]
     google_trends: [in this town, huss huss huss]   # 90 days of history, so no warm-up wait
     gdelt: []
-    bluesky_queries: ["meme template", "meme format", "new meme"]
     youtube_queries: ["roblox meme", "meme format", "pov skit", "roblox funny"]
 
   food_desserts:
@@ -44,7 +40,6 @@ categories:
     wikipedia: [Dubai_chocolate, Crumbl_Cookies, Matcha, Tanghulu, Freeze-dried_candy]
     google_trends: [dubai chocolate, matcha, freeze dried candy, tanghulu]
     gdelt: [dubai chocolate, matcha, freeze dried candy, tanghulu, crumbl]
-    bluesky_queries: ["dessert", "new snack", "viral recipe", "bakery"]
     youtube_queries: ["viral dessert", "new snack review", "food trend"]
 
   fashion_beauty:
@@ -52,7 +47,6 @@ categories:
     wikipedia: [Stanley_(brand), Glossier, Rhode_(brand)]
     google_trends: [stanley cup tumbler, rhode lip case]
     gdelt: [stanley cup, glossier, rhode skin, sephora kids]
-    bluesky_queries: ["skincare", "sneakers", "viral makeup"]
     youtube_queries: ["viral skincare", "sneaker unboxing"]
 
   media_entertainment:   # also fed by the daily charts below
@@ -60,7 +54,6 @@ categories:
     wikipedia: []
     google_trends: []
     gdelt: [box office, streaming hit]
-    bluesky_queries: ["new show", "binge watching", "new album"]
     youtube_queries: ["trailer reaction", "new song"]
 
   activities_hobbies:
@@ -68,12 +61,10 @@ categories:
     wikipedia: [Pickleball, Padel, Pilates, Crochet, Bouldering]
     google_trends: [pickleball, padel, run club, pilates]
     gdelt: [pickleball, padel, run club, pilates, crochet]
-    bluesky_queries: ["new hobby", "run club", "crochet"]
     youtube_queries: ["new hobby", "viral challenge"]
 
   games:
     subreddits: [gaming, pcgaming, NintendoSwitch, indiegaming]
-    bluesky_queries: ["new game", "indie game"]
     youtube_queries: ["gaming clip", "new game"]
     wikipedia: []
     google_trends: []
@@ -108,8 +99,8 @@ games:
 # Daily "what's hot" charts (trendscope/ingest/charts.py). Movies, TV, music, podcasts, anime and books
 # go to media_entertainment, App Store apps to apps, Google "Trending now" searches to search_trends
 # (plus per-category Trending now lists mapped below).
-# Society/news charts (Bluesky trending, Polymarket, NYT most viewed) go to society.
-# Keyless: Apple charts, AniList, Open Library, Google Trending, Bluesky trending, Polymarket.
+# Society/news charts (Polymarket, NYT most viewed) go to society.
+# Keyless: Apple charts, AniList, Open Library, Google Trending, Polymarket.
 # Optional keys: TMDB, Trakt, Last.fm, NYT.
 charts:
   size: 50                       # items per chart
@@ -125,20 +116,11 @@ charts:
     6: games
     8: activities_hobbies
 
-  # Society and news (category `society`, plus Bluesky topics mapped to existing categories). No keys needed
+  # Society and news (category `society`). No keys needed
   # except NYT. Each is a "trending right now" list, so items rarely repeat for long: they show in the
   # Charts tab as today's picture and only score once the same title stays on a list for days.
-  #   bluesky_trending: Bluesky's Trending topics (25, with category, status and post count)
   #   polymarket:       open prediction markets with the most money traded in 24h, per tag
   #   nyt:              New York Times most viewed articles, last day (needs NYT_API_KEY)
-  # Bluesky category -> our category; unlisted categories (e.g. sports) are skipped. Set one to null to drop it.
-  bluesky_categories:
-    politics: society
-    business: society
-    culture: society
-    entertainment: media_entertainment
-    video-games: games
-    science-tech: tech_news
   # Polymarket tag slug -> our category. Other slugs: crypto, sports, tech, world, elections, ...
   polymarket_tags:
     politics: society
@@ -155,6 +137,7 @@ youtube_terms:
   description_weight: 0.5   # a channel that only mentions the term in its description counts half
   min_lift: 1.5             # share of channels now vs before; below this a term is steady, not rising
   min_specificity: 2.0      # term must be 2x more common in its category than across categories
+  min_titles: 1             # at least one recent title must say it; pasted tag blocks ("2024tech") don't count
   max_per_category: 10
   top_k: 60
 
@@ -204,20 +187,22 @@ detection:
     min_g2: 10.83
     # Cross-source confirmation. A qualifying series with z > confirm_min_zscore confirms its term.
     # families: independent source families count once (YouTube posts + YouTube views are the same
-    # videos; Bluesky trending is computed from Bluesky posts). sources: the old distinct-source count.
+    # videos). sources: the old distinct-source count.
     confirm_by: families    # experiment detection_quality_2026_12: no board change today
     confirm_min_zscore: 2.0
 
-  # Single dictionary words from single-category text sources (Hacker News) need context to count:
-  # rejected unless written as a name (capitalized mid-title) or concentrated on one story.
+  # Everyday words and phrases made only of them, from single-category text sources (Hacker News), must name
+  # something: rejected unless written as a name (capitalized mid-title). Experiment tags_and_words_2026_12:
+  # drops discrete, internet friends and compiler (noise), costs encryption (real).
   # Rejections keep their rows in trend_scores and the rejected_terms mart, with a reason.
-  generic_terms:          # experiment detection_quality_2026_12: dropped archive, browser, cyber,
-    enabled: true         # vulnerability and crypto (labelled real); none of the 4 judged held
+  generic_terms:
+    enabled: true
     sources: [hackernews]
-    min_zipf: 3.5           # only words at least this common are checked ("archive" 4.0; "skydive" 2.6 isn't)
+    phrases: true           # check "internet friends" too; every word must be written as a name
+    min_zipf: 3.0           # only words at least this common are checked ("archive" 4.0; "skydive" 2.6 isn't)
     min_name_share: 0.6     # ... kept if capitalized in 60%+ of sentence-case mentions (3+ mentions)
     min_observations: 3
-    min_story_share: 0.6    # ... or if 60%+ of its posts share one of its top co-terms
+    min_story_share: null   # 0.6 would also keep a word when 60%+ of its posts share one of its top co-terms
     story_lift: 5.0         # a co-term must be 5x more common in the word's posts than overall
 
   # Sources that only report the day's top N (trending hashtags and searches, charts, most-played games).
@@ -241,6 +226,27 @@ detection:
     enabled: true
     sources: [bluesky, youtube, youtube_views]   # not hackernews: resubmitted titles are real interest there
     min_text_share: 0.5
+
+  # YouTube terms found almost only in pasted tag blocks ("bhoot wala", "runner up's" under unrelated videos).
+  # A term is rejected when under 10% of the recent videos that mention it say it in the title.
+  tag_only_terms:         # experiment tags_and_words_2026_12: 3 of 3 YouTube noise terms dropped, no real one
+    enabled: true
+    min_title_share: 0.10
+
+  # Meme formats still going strong on YouTube though not growing today ("in this town"): every spelling and meme
+  # category counted together over two weeks (trendscope/ml/formats.py explains each bar). They're listed under the
+  # rising terms with the stage "Still popular". Experiment still_popular_2026_12.
+  still_popular:
+    enabled: true
+    categories: [memes_formats, memes_internet]
+    window_days: 14
+    min_channels: 10          # channels using it in the window, any spelling
+    min_days: 6               # ... on this many different days
+    min_recent_channels: 3    # ... and still in the last 3 days
+    min_title_share: 0.5      # half of them say it in a title (pasted tags don't)
+    min_hashtag_channels: 4   # and it has a hashtag of its own (#inthistown)
+    min_view_rank: 0.45       # its median Short is about as watched as the typical meme Short, or more
+    min_meme_share: 0.65      # used mostly in meme videos ("gta 6" is a game: 0.58)
 
   # Pageview-like sources: robust z on log views (median / MAD, floored at 10% noise and Poisson noise)
   # instead of (now - before) / std, which exploded on near-zero baselines. Also used for the

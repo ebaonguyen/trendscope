@@ -10,7 +10,7 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: [reddit, hackernews, bluesky, youtube]
+                values: [reddit, hackernews, youtube]
       - name: post_date
         data_tests: [not_null]
 
@@ -52,7 +52,7 @@ models:
           - accepted_values:
               arguments:
                 values: [apple_music, apple_podcasts, apple_apps, anilist, openlibrary, google_trending, tmdb, trakt, lastfm,
-                         bluesky_trending, polymarket, nyt]
+                         polymarket, nyt]
       - name: term
         data_tests: [not_null]
 

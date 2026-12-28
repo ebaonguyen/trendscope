@@ -28,7 +28,6 @@ _SIGNAL = [("date", pa.date32()), ("source", pa.string()), ("category", pa.strin
 SCHEMAS: dict[str, pa.Schema] = {
     "reddit_posts": _POST,
     "hn_posts": _POST,
-    "bsky_posts": _POST,
     "youtube_posts": _POST,
     "yt_video_stats": pa.schema([("video_id", pa.string()), ("fetched_at", pa.timestamp("us", tz="UTC")),
                                  ("views", pa.int64()), ("likes", pa.int64()), ("comments", pa.int64())]),
