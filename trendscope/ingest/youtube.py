@@ -7,7 +7,7 @@ Quota budget per run (well under the daily 10k):
 
 Three outputs:
   * youtube posts   (titles, tags, hashtags and cleaned descriptions as discovery text, same shape
-                     as Reddit/HN/Bluesky)
+                     as Reddit/HN)
   * yt_video_stats  (a views/likes snapshot per video per run, so dbt can compute view growth)
   * yt_video_meta   (title, tags, hashtags and cleaned description kept apart, one row per video per run,
                      for the Shorts term identifier in trendscope/ml/shorts_terms.py). Re-checked videos

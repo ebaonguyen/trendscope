@@ -40,7 +40,7 @@ CACHE_DIR = Path(os.environ.get("TRENDSCOPE_CACHE", ROOT / ".cache")) / "experim
 # Config keys that change the cached scores. Everything else (copied-post check, leaderboard gates, top_k) is
 # applied after the cache, so variants of it re-run in seconds.
 SCORE_KEYS = ("recent_days", "baseline_days", "min_recent_docs", "source_overrides", "generic_terms", "level_scoring",
-              "list_sources")
+              "list_sources", "tag_only_terms")
 # Code that decides the scores; a change to any of these invalidates the cache.
 SCORE_CODE = ("ml/scoring.py", "ml/score.py", "ml/quality.py", "features.py")
 SPIKE_SHARE = 2 / 3  # a flag whose largest recent day carries over this share of the window is a spike
@@ -127,7 +127,7 @@ def replay(sig: pd.DataFrame, days: list[date], cfg: dict, horizon: int = 7, tra
             scores = pd.read_parquet(path)
         else:
             known = backtest._known_on(sig, as_of, fetches)
-            if posts is None and (cfg.get("generic_terms") or {}).get("enabled"):
+            if posts is None:
                 posts = score.filter_posts(cfg, min(days) - timedelta(days=cfg["recent_days"]))
             scores, _ = score.compute_scores(known, as_of, {**cfg, "copied_posts": None}, posts)
             if cache and not scores.empty:

@@ -1,0 +1,40 @@
+# With Bluesky gone, what removes the noise that's left: pasted YouTube tags and phrases of everyday words?
+id: tags_and_words_2026_12
+hypothesis: >
+  Every YouTube term Eric marked noise except two sits in a block of tags pasted under unrelated videos and almost
+  never in a title (0-3% of videos), while terms marked real are in 21%+ of titles. Requiring 10% removes them without
+  losing a real term. On Hacker News, phrases made only of everyday words ("internet friends") skip the word check that
+  single words get; checking them removes noise that names no event, entity or thing.
+# The rule came from reading these labels, so label metrics are IN-SAMPLE. Bluesky is removed in every variant,
+# baseline included. Thresholds 5% and 20% are a sensitivity check. Adopt a part only if precision rises, no real
+# term is lost, and the guardrails hold.
+primary_metric: precision
+guardrails: [recall_labelled, hold_rate, rank_auc, top3_precision]
+# Run before these settings were switched on in config/sources.yaml. To repeat it, restore the old ones first.
+start: 2026-11-24
+end: 2026-12-27
+horizon: 7
+variants:
+  - name: baseline
+  - name: titles_10
+    detection: {tag_only_terms: {enabled: true, min_title_share: 0.10}}
+  - name: titles_05
+    detection: {tag_only_terms: {enabled: true, min_title_share: 0.05}}
+  - name: titles_20
+    detection: {tag_only_terms: {enabled: true, min_title_share: 0.20}}
+  - name: phrases
+    detection: {generic_terms: {phrases: true}}
+  - name: phrases_zipf_3
+    detection: {generic_terms: {phrases: true, min_zipf: 3.0}}
+  - name: titles_10_phrases
+    detection: {tag_only_terms: {enabled: true, min_title_share: 0.10}, generic_terms: {phrases: true}}
+  # Added after the variants above ran: `phrases` changed nothing because a phrase about one story passes. This one
+  # drops that exception, so an everyday word or phrase must be written as a name.
+  - name: titles_10_names_only
+    detection:
+      tag_only_terms: {enabled: true, min_title_share: 0.10}
+      generic_terms: {phrases: true, min_story_share: 1.01}
+  - name: titles_10_names_only_zipf_3
+    detection:
+      tag_only_terms: {enabled: true, min_title_share: 0.10}
+      generic_terms: {phrases: true, min_story_share: 1.01, min_zipf: 3.0}

@@ -15,7 +15,6 @@ from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 from . import storage
 from .config import DBT_DIR
 from .ingest import (
-    bluesky,
     charts,
     gdelt,
     google_trends,
@@ -73,15 +72,6 @@ def reddit_posts(context):
           description="Hacker News stories via Algolia. Backfills 45 days on first run, and any missed days after.")
 def hn_posts(context):
     return _land(context, "hn_posts", lambda: hackernews.ingest(days=storage.fetch_days("hn_posts", 45, 2)))
-
-
-@dg.asset(key_prefix="raw", group_name="ingest", compute_kind="python",
-          description="Bluesky posts for each category's search queries (needs BSKY_HANDLE/APP_PASSWORD).")
-def bsky_posts(context):
-    # Search can reach back in time, so the first run with credentials backfills 4 weeks,
-    # and later runs search each day missed since the last saved run.
-    days = storage.fetch_days("bsky_posts", 28, 2)  # 2 = the last run was yesterday
-    return _land(context, "bsky_posts", lambda: bluesky.ingest(backfill_days=days if days > 2 else 0))
 
 
 @dg.multi_asset(
@@ -312,7 +302,7 @@ score_job = dg.define_asset_job("score_only", selection=dg.AssetSelection.groups
                                 description="Only the ML step, on the current warehouse.")
 
 defs = dg.Definitions(
-    assets=[reddit_posts, hn_posts, bsky_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
+    assets=[reddit_posts, hn_posts, youtube_shorts, steam_charts, twitch_games, roblox_games,
             imgflip_templates, wiki_pageviews, wiki_top, gtrends, gdelt_news,
             dbt_models, trend_scores, leaderboard, wiki_breakouts, youtube_top_shorts, youtube_rising_terms, source_counts, games_now, games_rising,
             memes_now, media_charts, charts_now, term_visuals, trend_scope],

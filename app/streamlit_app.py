@@ -28,29 +28,27 @@ st.set_page_config(page_title="TrendScope", page_icon="📈", layout="wide")
 
 # Fixed color per source (identity follows the source, never its rank).
 SOURCE_COLORS = {"reddit": "#257de0", "hackernews": "#f47230", "wikipedia": "#00b894",
-                 "google_trends": "#6a4ce2", "bluesky": "#ee7fac", "youtube": "#ec4647",
+                 "google_trends": "#6a4ce2", "youtube": "#ec4647",
                  "youtube_views": "#008a17", "steam_players": "#f2a600", "steam_charts": "#f2a600",
                  "twitch_viewers": "#6a4ce2", "roblox_players": "#ec4647", "imgflip": "#f47230",
                  "tmdb": "#01b4e4", "trakt": "#ed1c24", "lastfm": "#b90000",
                  "apple_music": "#fa2d48", "apple_podcasts": "#9933cc", "apple_apps": "#0d96f6",
                  "anilist": "#02a9ff", "openlibrary": "#7a5c3e", "google_trending": "#34a853",
-                 "gdelt": "#7a5c3e", "bluesky_trending": "#0a7aff",
-                 "polymarket": "#2e5cff", "nyt": "#121212"}
+                 "gdelt": "#7a5c3e", "polymarket": "#2e5cff", "nyt": "#121212"}
 # Sources that share a hue get a line style too, so color is never the only cue.
 SOURCE_DASH = {"steam_charts": "dot", "twitch_viewers": "dash", "roblox_players": "dot", "imgflip": "dash",
                "trakt": "dash", "lastfm": "dot", "apple_podcasts": "dash",
-               "anilist": "dot", "gdelt": "dash", "bluesky_trending": "dot",
+               "anilist": "dot", "gdelt": "dash",
                "polymarket": "dash"}
 SOURCE_LABELS = {"reddit": "Reddit", "hackernews": "Hacker News", "wikipedia": "Wikipedia",
-                 "google_trends": "Google Trends", "bluesky": "Bluesky", "youtube": "YouTube Shorts",
+                 "google_trends": "Google Trends", "youtube": "YouTube Shorts",
                  "youtube_views": "YouTube views", "steam_players": "Steam players",
                  "steam_charts": "Steam charts", "twitch_viewers": "Twitch viewers",
                  "roblox_players": "Roblox players", "imgflip": "Imgflip templates",
                  "tmdb": "TMDB", "trakt": "Trakt", "lastfm": "Last.fm", "apple_music": "Apple Music",
                  "apple_podcasts": "Apple Podcasts", "apple_apps": "App Store", "anilist": "AniList",
                  "openlibrary": "Open Library", "google_trending": "Google Trending now",
-                 "gdelt": "GDELT news", "bluesky_trending": "Bluesky trending",
-                 "polymarket": "Polymarket", "nyt": "NYT most viewed"}
+                 "gdelt": "GDELT news", "polymarket": "Polymarket", "nyt": "NYT most viewed"}
 SERIES_1 = "#257de0"
 
 
@@ -82,7 +80,7 @@ if board.empty:
 as_of = pd.to_datetime(board["as_of"].iloc[0]).date()
 _age = (pd.Timestamp.now().normalize() - pd.Timestamp(as_of)).days
 st.html(glance.header_html(as_of, stale=_age > 2))
-COUNT_LABELS = {"reddit": "Reddit posts", "bluesky": "Bluesky posts", "youtube": "YouTube Shorts",
+COUNT_LABELS = {"reddit": "Reddit posts", "youtube": "YouTube Shorts",
                 "hackernews": "HN stories", "wikipedia": "Wikipedia pageview days", "wikipedia_top": "Wikipedia top-article rows",
                 "google_trends": "Google Trends points", "steam": "Steam game-days", "twitch": "Twitch game-days",
                 "youtube_view_snapshots": "YouTube view snapshots", "roblox": "Roblox game-days",
@@ -145,8 +143,8 @@ def show_shorts():
 
 def show_memes():
     img = memes[memes["source"] == "imgflip"] if not memes.empty else memes
-    st.caption("Catchphrases and video formats (e.g. \"in this town\") are found as phrases in YouTube Shorts, "
-               "Bluesky and Reddit posts. Add phrases to always track in config/phrases.txt.")
+    st.caption("Catchphrases and video formats (e.g. \"in this town\") are found as phrases in YouTube Shorts "
+               "and Reddit posts. Add phrases to always track in config/phrases.txt.")
     if not img.empty:
         st.markdown("**Imgflip top templates** (most captioned, last 30 days)")
         st.dataframe(img[["rank", "item", "change", "value", "url"]], width="stretch", hide_index=True,
@@ -249,7 +247,7 @@ def page_trends():
         k3.metric("Still accelerating", int((_kb["stage"] == "Accelerating").sum()))
         k4.metric("Confirmed by 2+ sources", int((_kb["n_sources_agree"] >= 2).sum()),
                   help="Seen rising independently on more than one source: the most trustworthy signals. "
-                       "Sources that share content (YouTube posts and views, Bluesky and its trending list) count once.")
+                       "Sources that share content (YouTube posts and views) count once.")
 
         # ---------- At a glance: #1 per category with pictures, then what's hot right now ----------
         st.subheader("Top trends" if cat == ALL else f"Top {cat.replace('_', ' ')} trends")
@@ -461,9 +459,9 @@ def page_data():
                          width="stretch", hide_index=True)
     with tab_review:
         if not rejected.empty:
-            st.markdown(f"**Rejected today** ({len(rejected)}): everyday words used neither as a name nor about one story, and "
-                        "terms whose posts are mostly copies of the same text. Their data is kept; thresholds are under "
-                        "`detection.generic_terms` and `detection.copied_posts`.")
+            st.markdown(f"**Rejected today** ({len(rejected)}): everyday words not used as a name, terms whose posts "
+                        "are mostly copies of the same text, and YouTube terms that only appear in tags. Their data is "
+                        "kept; thresholds are under `detection.generic_terms`, `copied_posts` and `tag_only_terms`.")
             st.dataframe(rejected[["term", "source", "rejected_reason", "emergence_score", "zscore", "recent_docs"]]
                          .sort_values("emergence_score", ascending=False),
                          width="stretch", hide_index=True, column_config={

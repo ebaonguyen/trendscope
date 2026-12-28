@@ -57,8 +57,8 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict,
                    posts: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Clean and score every series as of a day. Pure (no writes), so the backtest can replay history.
 
-    posts (load_posts, any range; only days <= as_of are read): needed for `detection.generic_terms`;
-    without them no term is rejected as generic. Returns (scores, source status); rejected series stay in
+    posts (load_posts, any range; only days <= as_of are read): needed for `detection.generic_terms`
+    and `tag_only_terms`; without them those two reject nothing. Returns (scores, source status); rejected series stay in
     scores with a `rejected_reason`.
     """
     sig, status = quality.clean_signals(sig, as_of, cfg["recent_days"])
@@ -78,16 +78,21 @@ def compute_scores(sig: pd.DataFrame, as_of: date, cfg: dict,
     scores = pd.concat([p for p in parts if not p.empty] or [pd.DataFrame()], ignore_index=True)
     scores = _source_filters(scores, overrides)
     scores = quality.flag_generic_terms(scores, posts, as_of, cfg["recent_days"], cfg.get("generic_terms"))
+    scores = quality.flag_tag_only_terms(scores, posts, as_of, cfg["recent_days"], cfg.get("tag_only_terms"))
     return quality.flag_copied_posts(scores, cfg.get("copied_posts")), status
 
 
 def filter_posts(cfg: dict, since: date) -> pd.DataFrame | None:
-    """Posts the generic-term check reads (its sources only), or None when the check is off."""
-    g = cfg.get("generic_terms") or {}
-    if not g.get("enabled"):
+    """Posts the generic-term and tag-only checks read (their sources only), or None when both are off."""
+    g, sources = cfg.get("generic_terms") or {}, set()
+    if g.get("enabled"):
+        sources |= set(g.get("sources", quality.GENERIC_DEFAULTS["sources"]))
+    if (cfg.get("tag_only_terms") or {}).get("enabled"):
+        sources.add("youtube")
+    if not sources:
         return None
     posts = load_posts(since)
-    return posts[posts["source"].isin(g.get("sources", quality.GENERIC_DEFAULTS["sources"]))]
+    return posts[posts["source"].isin(sources)]
 
 
 def _source_filters(scores: pd.DataFrame, overrides: dict) -> pd.DataFrame:
@@ -126,7 +131,7 @@ def score_terms(as_of: date | None = None) -> pd.DataFrame:
 
 
 REJECTED_COLS = ["as_of", "term", "source", "category", "rejected_reason", "generic_zipf", "name_share",
-                 "story_share", "story_terms", "text_share", "emergence_score", "zscore", "velocity", "recent_docs"]
+                 "story_share", "story_terms", "text_share", "title_share", "emergence_score", "zscore", "velocity", "recent_docs"]
 
 
 def _write_rejected(scores: pd.DataFrame, as_of: date) -> None:

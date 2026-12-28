@@ -25,7 +25,7 @@ SCOPE_HELP = {
 KIND_LABELS = {"format": "title format", "game": "game", "topic": "topic", "board": "leaderboard term"}
 SPREAD_LABELS = {"adopted_by_roblox": "Roblox is adopting it", "spreading_beyond_roblox": "spreading beyond Roblox",
                  "roblox_content_outside": "shared outside Roblox as Roblox content"}
-PLATFORM_LABELS = {"youtube": "YouTube", "bluesky": "Bluesky", "hackernews": "Hacker News", "reddit": "Reddit",
+PLATFORM_LABELS = {"youtube": "YouTube", "hackernews": "Hacker News", "reddit": "Reddit",
                    "wikipedia": "Wikipedia", "google_search": "Google search", "gdelt": "GDELT news",
                    "anilist": "AniList", "tmdb": "TMDB", "steam": "Steam", "twitch_viewers": "Twitch",
                    "imgflip": "Imgflip", "roblox": "Roblox"}

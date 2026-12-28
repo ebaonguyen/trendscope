@@ -7,12 +7,18 @@ import shutil
 import pandas as pd
 import pytest
 
-from trendscope.ml import baseline
+from trendscope.ml import baseline, quality
 from trendscope.ml.experiment import deep_merge
 
 DEC20_BOARD = ["skydive", "internet friends", "freeze dried candy", "stanley cup tumbler", "muse", "archive"]
+# What the Dec 20 run was configured with and has since been removed (Bluesky) or blocklisted, both in Dec 2026.
+BLUESKY_QUERIES = ["blind box", "pop mart", "collectible", "squishy", "plushie", "mechanical keyboard",
+                   "keyboard switches", "new gadget", "meme", "brainrot", "viral trend", "meme template", "meme format",
+                   "new meme", "dessert", "new snack", "viral recipe", "bakery", "skincare", "sneakers", "viral makeup",
+                   "new show", "binge watching", "new album", "new hobby", "run club", "crochet", "new game", "indie game"]
+BLOCKED_SINCE = {"box office", "crochet", "internet meme", "shortsfeed"}
 LEGACY = {"generic_terms": {"enabled": False}, "level_scoring": {"enabled": False},
-          "leaderboard": {"confirm_by": "sources"}}
+          "leaderboard": {"confirm_by": "sources"}, "tag_only_terms": {"enabled": False}}
 slow = pytest.mark.skipif(not os.environ.get("TRENDSCOPE_SLOW_TESTS"), reason="set TRENDSCOPE_SLOW_TESTS=1")
 
 
@@ -48,7 +54,11 @@ def test_freeze_never_overwrites():
 
 
 @slow
-def test_replay_with_the_old_settings_reproduces_the_dec20_run():
+def test_replay_with_the_old_settings_reproduces_the_dec20_run(monkeypatch):
+    now, blocked = quality.query_terms(), quality.blocklist()
+    then = {t for q in BLUESKY_QUERIES for t in (q, q.replace(" ", ""), *q.split())}
+    monkeypatch.setattr(quality, "query_terms", lambda: now | then)
+    monkeypatch.setattr(quality, "blocklist", lambda: blocked - BLOCKED_SINCE)
     r = baseline.replay("2026-12-20", deep_merge(baseline.detection(), LEGACY))
     o = baseline.original("2026-12-20")
     assert list(r["board"]["term"]) == DEC20_BOARD
@@ -66,6 +76,7 @@ def test_current_scoring_against_the_dec20_baseline():
     c = ev["current"]
     assert ev["tampered"] == []
     assert "archive" in {r["term"] for r in ev["rejected"]}
-    assert {"skydive", "internet friends", "muse"} <= set(c["board_terms"])  # specific terms survive
+    assert {"skydive", "muse"} <= set(c["board_terms"])  # specific terms survive
+    assert "internet friends" not in c["board_terms"]    # marked noise: everyday words, not a name
     assert c["wiki_breakouts_z_over_1000"] == 0 and c["wiki_breakouts_all_z"]["max"] < 100
     assert c["rising"] <= ev["original"]["rising"]  # precision work, not a bigger board

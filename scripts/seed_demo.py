@@ -65,8 +65,8 @@ for d in range(DAYS):
                 pid += 1
                 rows.append((pid, cat, day, f"{term} {random.choice(words)} {random.choice(SUFFIX)}"))
 
-SOURCES = ["reddit", "bluesky", "youtube"]
-PREFIX = {"reddit": "demo_", "bluesky": "bsky_demo_", "youtube": "yt_demo"}
+SOURCES = ["reddit", "youtube"]
+PREFIX = {"reddit": "demo_", "youtube": "yt_demo"}
 posts = pd.DataFrame([{
     "id": PREFIX[src] + str(i), "source": src, "category": c, "channel": c,
     "created_at": datetime.combine(dy, time(12), tzinfo=UTC),
@@ -74,7 +74,7 @@ posts = pd.DataFrame([{
     "score": random.randint(1_000, 2_000_000) if src == "youtube" else random.randint(1, 500),
     "num_comments": 3, "url": "",
 } for i, c, dy, t in rows for src in [random.choice(SOURCES)]])
-for src, dataset in [("reddit", "reddit_posts"), ("bluesky", "bsky_posts"), ("youtube", "youtube_posts")]:
+for src, dataset in [("reddit", "reddit_posts"), ("youtube", "youtube_posts")]:
     storage.write_raw(dataset, posts[posts["source"] == src], today)
 
 yt = posts[posts["source"] == "youtube"]
@@ -146,4 +146,4 @@ for d in range(DAYS):
     chart_rows.append({"date": day, "fetched_at": ts, "source": "polymarket", "chart": "politics", "category": "society",
                        "rank": 2, "title": "Will the bill pass?", "value": 1e5 * (1 + 0.5 * max(0, d - (DAYS - 5)))})
 storage.write_raw("charts", pd.DataFrame(chart_rows), today)
-print(f"seeded {len(posts)} synthetic posts (Reddit, Bluesky, YouTube) and {len(wiki)} pageview rows into {root / 'data'}")
+print(f"seeded {len(posts)} synthetic posts (Reddit, YouTube) and {len(wiki)} pageview rows into {root / 'data'}")

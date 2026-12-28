@@ -34,7 +34,7 @@ marts: trend_scope (one row per topic), trend_scope_platforms (per topic x platf
 ```
 
 Reused rather than rebuilt: `scoring.normalize_term` / `match_key` (spelling, aliases), `scoring.family` (YouTube
-posts and views are one family, Bluesky and its trending list are one), the velocity definition (log2 of recent vs
+posts and views are one family), the velocity definition (log2 of recent vs
 baseline means with the same +1), `quality.zipf` (everyday-word test), `features.tokenize` and stopwords, the
 leaderboard's own sources for board terms, and `trend_scores` velocity for matched level series.
 
@@ -60,7 +60,7 @@ the other plus more words: "Steal a Brainrot" / "Steal a Brainrot but you can fl
 
 Per platform family (`family_evidence`):
 
-* **Posts** (Bluesky, YouTube, Hacker News, Reddit): distinct accounts, with copy-pasted texts counted once
+* **Posts** (YouTube, Hacker News, Reddit): distinct accounts, with copy-pasted texts counted once
   (`min(accounts, distinct texts)`). Posts in a **Roblox context** are counted apart (`roblox_context`): a marker
   word (`roblox_markers`: roblox, robux, #robloxshorts, ...) or a tracked game's title. For a game topic, its own
   title doesn't count as context. Roblox-context posts show Roblox culture travelling (YouTube Roblox creators),
@@ -158,9 +158,8 @@ and without the safeguards. Regression tests: `tests/test_scope.py` (synthetic f
   every external source, so the adoption order is usually `unknown`.
 * **Creators unknown until Dec 21 2026**: copycats are grouped by title similarity until creator ids accumulate;
   descriptions are collected but only used as context words so far.
-* **Coverage bias**: YouTube searches include "roblox meme" / "roblox funny" and Bluesky searches include
-  "brainrot", so those platforms over-sample Roblox and brainrot content; the Roblox-context split handles the
-  first, not the second. Reddit isn't collected.
+* **Coverage bias**: YouTube searches include "roblox meme" / "roblox funny", so YouTube over-samples
+  Roblox content; the Roblox-context split handles that. Reddit isn't collected.
 * **Name matching**: topics come from titles, so a game named after a show only links to it when a title phrase
   matches ("Squid Game X" -> "squid game" needs that show in a list or posts). Everyday-word topics can't be
   confirmed by posts by design, which can hide a real everyday-word trend (false negatives over false positives).
