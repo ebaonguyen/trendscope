@@ -7,9 +7,12 @@ model can. Once a day it sees the terms that reached the board, each with a few 
     kind     a type of thing people can be into (a dish, a hobby, a product type, a technical topic)
     filler   says nothing on its own: an everyday word, a cut-off phrase, a pasted tag, "link in bio" text
 
+Answers vary from run to run, so every question is asked twice, the second time in reverse order. Only an answer given
+both times counts; two different answers are saved as "unsure", which never rejects anything.
+
 Kinds listed in `reject` get a `rejected_reason` and leave the board, like any other rejected term. `reject: []`
 only records the answers. Answers are kept in the ai_verdicts mart and reused for `keep_days`, so a term doesn't
-flip from day to day and a run asks only about new terms (usually one request).
+flip from day to day and a run asks only about new terms (usually two requests).
 
 Without GEMINI_API_KEY nothing is asked and the board is what it was. Any error, or a term the model skips, counts as
 "no answer" and the term stays: this check can never fail a run. Terms from config/phrases.txt and the watchlists
@@ -102,14 +105,25 @@ def ask(items: list[dict], model: str, key: str) -> dict[str, dict]:
         return {}
 
 
+def ask_twice(items: list[dict], cfg: dict, key: str) -> dict[str, dict]:
+    """The answer both asks agree on, "unsure" when they differ. A term either ask skipped is left out."""
+    out = {}
+    for i in range(0, len(items), cfg["batch"]):
+        batch = items[i:i + cfg["batch"]]
+        first = ask(batch, cfg["model"], key)
+        second = ask(batch[::-1], cfg["model"], key) if first else {}
+        for t in first.keys() & second.keys():
+            a, b = first[t], second[t]
+            out[t] = a if a["kind"] == b["kind"] else {
+                "kind": "unsure", "why": f"{a['kind']}: {a['why']} / {b['kind']}: {b['why']}"}
+    return out
+
+
 def classify(terms: pd.DataFrame, posts: pd.DataFrame | None, cfg: dict, key: str) -> dict[str, dict]:
     """Ask about `terms` (columns term, category), in batches."""
     titles = titles_for(terms["term"], posts, cfg["titles"])
     items = [{"term": r.term, "category": r.category, "titles": titles[r.term]} for r in terms.itertuples()]
-    out = {}
-    for i in range(0, len(items), cfg["batch"]):
-        out |= ask(items[i:i + cfg["batch"]], cfg["model"], key)
-    return out
+    return ask_twice(items, cfg, key)
 
 
 def _known(as_of: date, cfg: dict) -> pd.DataFrame:
@@ -191,7 +205,6 @@ def main() -> None:
     labels = labels[labels["verdict"].isin(review.VERDICTS)].drop_duplicates("term")
     asked = labels[~labels["term"].isin(exempt())].assign(day=lambda d: pd.to_datetime(d["first_seen"]).dt.date)
     posts = score.load_posts(asked["day"].min() - timedelta(days=6))
-    answers: dict[str, dict] = {}
     # Each term with the posts of the days before it was flagged, as the daily run would have seen it.
     items = []
     for day, g in asked.groupby("day"):
@@ -199,8 +212,7 @@ def main() -> None:
         titles = titles_for(g["term"], then, cfg["titles"])
         items += [{"term": r.term, "category": r.category, "titles": titles[r.term]} for r in g.itertuples()]
     items.sort(key=lambda i: i["term"])  # so the order says nothing about the label
-    for i in range(0, len(items), cfg["batch"]):
-        answers |= ask(items[i:i + cfg["batch"]], cfg["model"], key)
+    answers = ask_twice(items, cfg, key)
     text = report(labels, answers, len(items), cfg["model"])
     print(text)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):

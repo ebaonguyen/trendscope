@@ -444,8 +444,9 @@ def page_data():
     with tab_review:
         if not rejected.empty:
             st.markdown(f"**Rejected today** ({len(rejected)}): everyday words not used as a name, terms whose posts "
-                        "are mostly copies of the same text, and YouTube terms that only appear in tags. Their data is "
-                        "kept; thresholds are under `detection.generic_terms`, `copied_posts` and `tag_only_terms`.")
+                        "are mostly copies of the same text, YouTube terms that only appear in tags, "
+                        "and words Gemini says name nothing. Their data is "
+                        "kept; thresholds are under `detection.generic_terms`, `copied_posts`, `tag_only_terms` and `ai_check`.")
             st.dataframe(rejected[["term", "source", "rejected_reason", "emergence_score", "zscore", "recent_docs"]]
                          .sort_values("emergence_score", ascending=False),
                          width="stretch", hide_index=True, column_config={

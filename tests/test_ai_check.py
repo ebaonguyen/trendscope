@@ -64,9 +64,9 @@ def test_answers_are_reused_until_they_expire(gemini):
     calls, _ = gemini
     ai_check.verdicts(BOARD, POSTS, AS_OF, ON)
     ai_check.verdicts(BOARD, POSTS, AS_OF + timedelta(days=5), ON)
-    assert len(calls) == 1
+    assert len(calls) == 2  # one question, asked twice
     ai_check.verdicts(BOARD, POSTS, AS_OF + timedelta(days=31), ON)
-    assert len(calls) == 2
+    assert len(calls) == 4
 
 
 @pytest.mark.parametrize("reply", [None, Reply("nonsense"), Reply([{"term": "other", "kind": "filler"}]),
@@ -77,6 +77,20 @@ def test_a_bad_reply_means_no_answer(gemini, monkeypatch, reply):
             raise reply
         return reply
     monkeypatch.setattr(ai_check.http, "fetch", fetch)
+    assert ai_check.verdicts(BOARD, POSTS, AS_OF, ON).empty
+
+
+def test_two_different_answers_reject_nothing(gemini, monkeypatch):
+    replies = iter(["filler", "thing"])
+    monkeypatch.setattr(ai_check.http, "fetch", lambda *a, **k: Reply([{"term": "crypto", "why": "w", "kind": next(replies)}]))
+    found = ai_check.verdicts(pd.DataFrame({"term": ["crypto"], "category": ["tech"]}), POSTS, AS_OF, ON)
+    assert found["kind"].tolist() == ["unsure"]
+    assert ai_check.rejections(found, ON) == {}
+
+
+def test_a_failed_second_ask_is_no_answer(gemini, monkeypatch):
+    replies = iter([Reply([{"term": "socials", "why": "w", "kind": "filler"}]), None])
+    monkeypatch.setattr(ai_check.http, "fetch", lambda *a, **k: next(replies))
     assert ai_check.verdicts(BOARD, POSTS, AS_OF, ON).empty
 
 
@@ -97,7 +111,7 @@ def test_rejected_terms_leave_the_scores_in_every_spelling(gemini, monkeypatch):
     monkeypatch.setattr(score.scoring, "leaderboard", leaderboard)
     out = score._ai_rejections(scores, POSTS, AS_OF, {"top_k": 50, "ai_check": ON})
     assert out["rejected_reason"].notna().tolist() == [True, True, False, True]
-    assert [len(c["items"]) for c in calls] == [2, 1]  # the second round asks only about the newcomer
+    assert [len(c["items"]) for c in calls] == [2, 2, 1, 1]  # the second round asks only about the newcomer
     assert set(pd.read_parquet(storage.MARTS_DIR / "rejected_terms.parquet")["term"]) == {"socials", "Socials", "late"}
 
 
