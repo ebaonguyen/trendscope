@@ -1,0 +1,41 @@
+# Task contract. Fill it in BEFORE substantial work; scripts/harness/task.py new creates it.
+# Success is what's written here. Changing goal, completion_criteria or prohibited needs the human's OK:
+# record that in state.json decisions (task.py log --decision).
+task_id: meme-candidates
+kind: feature            # feature | experiment | audit | source | debug | small
+created: 2026-12-23
+goal: >
+  List meme candidates beside the leaderboard with a reason for every rejection; production scoring unchanged; repair datacheck
+background: >
+  Step 1 of the approved meme detection design. The leaderboard rejects copied text and scores categories apart, so memes can't surface.
+inputs:               # files, datasets, specs this task reads
+  - "data/raw/**"
+  - "dbt stg_posts"
+  - "config/sources.yaml"
+expected_outputs:     # concrete artifacts: files, report path, experiment run dir, PR
+  - "trendscope/ml/memes.py and marts meme_candidates, meme_candidates_history"
+  - "docs/meme-candidates.md"
+  - "experiments/runs/meme_candidates_2026_12/report.md"
+  - "working datacheck, run daily report-only"
+allowed_changes:      # paths/globs this task may edit
+  - "trendscope/ml/memes.py, definitions.py, datacheck.py"
+  - "config/sources.yaml (new meme_candidates block only)"
+  - "tests/, docs/, README.md, CLAUDE.md, .github/workflows/daily.yml, experiments/runs/meme_candidates_2026_12/"
+prohibited_changes:   # defaults below; add more, remove only with approval
+  - trendscope/ml/scoring.py, score.py, quality.py and config/sources.yaml detection (production scoring)
+  - data/raw/** (append-only landing zone, written only by collectors)
+  - secrets (.env, workflow secrets)
+verification:         # commands that must pass; scripts/harness/verify.py picks tiers from the diff
+  - python scripts/harness/verify.py --task meme-candidates
+completion_criteria:  # checkable statements; each must be shown true in notes.md with evidence
+  - "leaderboard identical before and after"
+  - "every rejected topic has a reason"
+  - "datacheck completes with 0 errors on the committed data"
+  - "ruff and pytest pass"
+approval_required:    # stop and ask a human before these
+  - production scoring or detection config changes
+  - new data sources, new dependencies, paid services, AI calls in the daily pipeline
+  - git commit / push / merge, deleting data
+budget:
+  max_attempts_per_failure: 2   # same failure twice -> stop, log it, escalate
+  max_backtest_runs: 6          # each uncached run is ~3 min

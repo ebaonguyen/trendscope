@@ -4,7 +4,8 @@
     python -m trendscope.datacheck --json     # machine-readable (used by scripts/harness/verify.py)
 
 Checks, per raw dataset (data/raw/<dataset>/<run date>.parquet, schemas in trendscope.storage.SCHEMAS):
-  schema       columns and types match SCHEMAS (string/large_string count as the same). Missing columns in
+  schema       columns and types match SCHEMAS (string/large_string count as the same, and so do whole
+               numbers stored as floats because some are missing). Missing columns in
                files written before a column was added are a warning (dbt reads them as null).
   nulls        key columns are never null
   duplicates   no exact duplicate rows, and no duplicate keys, inside one run file
@@ -24,6 +25,7 @@ import json
 import sys
 from datetime import date, timedelta
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -51,7 +53,19 @@ NO_GAP_CHECK = {"steam_apps", "gtrends_confirm"}  # written only on some days
 
 
 def _norm(t: pa.DataType) -> str:
+    if pa.types.is_list(t) or pa.types.is_large_list(t):  # writers name the item field "item" or "element"
+        return f"list<{_norm(t.value_type)}>"
     return "string" if t in (pa.string(), pa.large_string()) else str(t)
+
+
+def _wrong_type(got: pa.Field, want: pa.Field, path) -> bool:
+    if _norm(got.type) == _norm(want.type):
+        return False
+    if pa.types.is_integer(want.type) and pa.types.is_floating(got.type):
+        # pandas stores a whole-number column with gaps as floats; that's only wrong if a value has a fraction
+        values = pd.read_parquet(path, columns=[want.name])[want.name].dropna()
+        return bool((values % 1 != 0).any())
+    return True
 
 
 def _issue(out, level, dataset, check, detail):
@@ -76,7 +90,7 @@ def check_raw(dataset: str, today: date, freshness: bool = True) -> list[dict]:
         for f in schema:
             if f.name not in got.names:
                 missing_cols.setdefault(f.name, []).append(str(run))
-            elif _norm(got.field(f.name).type) != _norm(f.type):
+            elif _wrong_type(got.field(f.name), f, path):
                 _issue(out, "error", dataset, "schema",
                        f"{run}: {f.name} is {got.field(f.name).type}, expected {f.type}")
         df = pd.read_parquet(path)
@@ -85,7 +99,7 @@ def check_raw(dataset: str, today: date, freshness: bool = True) -> list[dict]:
         for col in NOT_NULL[dataset]:
             if col in df and (n := int(df[col].isna().sum())):
                 _issue(out, "error", dataset, "nulls", f"{run}: {n} null {col}")
-        hashable = df[[c for c in df.columns if not df[c].map(lambda v: isinstance(v, list | tuple)).any()]]
+        hashable = df[[c for c in df.columns if not df[c].map(lambda v: isinstance(v, list | tuple | np.ndarray)).any()]]
         if n := int(hashable.duplicated().sum()):
             _issue(out, "warning", dataset, "duplicates", f"{run}: {n} exact duplicate rows")
         if (keys := KEYS.get(dataset)) and set(keys) <= set(df.columns):

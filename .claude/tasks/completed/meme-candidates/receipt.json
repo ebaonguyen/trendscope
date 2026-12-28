@@ -1,0 +1,40 @@
+{
+ "task_id": "meme-candidates",
+ "kind": "feature",
+ "closed": "2026-12-23T01:17:49+00:00",
+ "base_commit": "9d9d592",
+ "agents_used": [
+  "primary"
+ ],
+ "files_changed": [
+  ".github/workflows/daily.yml",
+  "CLAUDE.md",
+  "README.md",
+  "config/sources.yaml",
+  "docs/failures.md",
+  "docs/meme-candidates.md",
+  "experiments/runs/meme_candidates_2026_12/candidates.csv",
+  "experiments/runs/meme_candidates_2026_12/evaluate.py",
+  "experiments/runs/meme_candidates_2026_12/metrics.json",
+  "experiments/runs/meme_candidates_2026_12/rejected.csv",
+  "experiments/runs/meme_candidates_2026_12/report.md",
+  "tests/test_datacheck.py",
+  "tests/test_meme_candidates.py",
+  "trendscope/datacheck.py",
+  "trendscope/definitions.py",
+  "trendscope/ml/memes.py"
+ ],
+ "tests_passed": 177,
+ "tests_failed": 0,
+ "verification": "pass",
+ "unverified_reason": null,
+ "backtest_completed": false,
+ "experiments": [],
+ "retries": 0,
+ "decisions": [],
+ "unresolved_issues": [],
+ "human_approval_required": true,
+ "artifacts": [
+  ".claude/tasks/completed/meme-candidates/notes.md"
+ ]
+}
