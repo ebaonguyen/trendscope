@@ -247,6 +247,16 @@ detection:
     min_view_rank: 0.45       # its median Short is about as watched as the typical meme Short, or more
     min_meme_share: 0.65      # used mostly in meme videos ("gta 6" is a game: 0.58)
 
+  # Asks Gemini whether each board term names a specific thing (trendscope/ml/ai_check.py). Needs GEMINI_API_KEY (free
+  # tier); without it nothing changes. reject: kinds of answer that take a term off the board, from
+  # filler (names nothing) and kind (a type of thing, like a dish or hobby). Empty = only record the answers, which is
+  # the setting until it's measured on the hand labels: python -m trendscope.ml.ai_check
+  ai_check:
+    enabled: true
+    model: gemini-3.5-flash-lite
+    reject: []
+    keep_days: 30             # reuse an answer this long, so a term doesn't flip from day to day
+
   # Pageview-like sources: robust z on log views (median / MAD, floored at 10% noise and Poisson noise)
   # instead of (now - before) / std, which exploded on near-zero baselines. Also used for the
   # Wikipedia top-1000 breakouts, where a day missing from the list is filled with that day's cutoff.

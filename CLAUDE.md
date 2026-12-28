@@ -27,7 +27,8 @@ detection settings · `data/review/leaderboard_review.csv` hand labels (owner ed
   `config/blocklist.txt`) changes only with the owner's approval, after an experiment ([0003](docs/decisions/0003-scoring-baseline-and-gates.md)).
 - `data/raw/` is append-only and written only by collectors. Never edit, rewrite or delete data files.
 - Collectors never fail the run: errors log and land 0 rows ([0002](docs/decisions/0002-best-effort-collectors.md)).
-- Tests never call live APIs. No AI calls or paid services in the pipeline without approval.
+- Tests never call live APIs. No AI calls or paid services in the pipeline without approval
+  (one exception: the optional Gemini check, [0006](docs/decisions/0006-optional-ai-check.md)).
 - Don't commit, push or merge unless asked. Never print or store secrets (`.env`, workflow secrets).
 - Report results as: changed / tested (command → result) / failed / not tested and why / risks / approval needed.
   Only claim what a command actually showed.

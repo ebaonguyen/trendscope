@@ -185,6 +185,12 @@ All free, no credit card. For local runs put them in `.env`; for the daily GitHu
 
 Each run uses about 2,100 of the 10,000 free daily quota units (19 Shorts searches at 100 units each, plus view-count lookups at 1 unit per 50 videos). Edit `youtube_queries` in `config/sources.yaml` to change the searches; the code caps a run at 40 searches. View growth per Short is in the dbt model `fct_youtube_view_growth`; titles, tags, hashtags and cleaned descriptions are in `stg_yt_video_meta`.
 
+### Gemini (`GEMINI_API_KEY`, optional)
+1. Go to https://aistudio.google.com/apikey, sign in and click **Create API key**. The free tier needs no billing account; without one, going over a limit makes requests fail instead of costing money.
+2. Add it as the repository secret `GEMINI_API_KEY` (**Settings → Secrets and variables → Actions → New repository secret**).
+
+Once a day it asks whether each new board term names a specific thing, a kind of thing or nothing (`trendscope/ml/ai_check.py`), usually in one request. `detection.ai_check.reject` decides which answers take a term off the board; it starts empty, so answers are only recorded in `data/marts/ai_verdicts.parquet`. The *ai-check* workflow measures it against the hand labels. Only terms and public post titles are sent; on the free tier Google may use them to improve its products. Without the key, or if Gemini is down, the board is unchanged.
+
 ### Roblox (no key needed)
 Work out of the box. Roblox's explore API returns the roblox.com charts with live player counts (`games.roblox.sorts`). The Roblox endpoints are public but undocumented, so if Roblox changes them the source logs a warning and lands 0 rows until the parser is updated.
 

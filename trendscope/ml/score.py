@@ -15,7 +15,7 @@ from .. import review, storage
 from ..config import CHART_SOURCES, DATA_DIR, WAREHOUSE, categories, detection
 from ..features import extract_terms
 from ..ingest import google_trends
-from . import clustering, formats, quality, scoring
+from . import ai_check, clustering, formats, quality, scoring
 from . import games_rising as rising
 
 log = logging.getLogger(__name__)
@@ -162,13 +162,35 @@ def _write_rejected(scores: pd.DataFrame, as_of: date) -> None:
     pd.concat([d for d in (hist, rej) if not d.empty] or [rej], ignore_index=True).to_parquet(path, index=False)
 
 
+AI_ROUNDS = 3  # dropping terms lets others onto the board, so ask again about those, but not forever
+
+
+def _ai_rejections(scores: pd.DataFrame, posts: pd.DataFrame, as_of: date, cfg: dict) -> pd.DataFrame:
+    """Reject board terms the AI check says name nothing (ai_check.py). Without a key, scores come back unchanged."""
+    settings, before = cfg.get("ai_check"), scores
+    for _ in range(AI_ROUNDS):
+        board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
+        reasons = ai_check.rejections(ai_check.verdicts(board, posts, as_of, settings), settings)
+        if not reasons:
+            break
+        by_key = {scoring.match_key(t): why for t, why in reasons.items()}  # every spelling and source of the term
+        why = scores["term"].map(scoring.match_key).map(by_key)
+        old = scores["rejected_reason"] if "rejected_reason" in scores else pd.Series(pd.NA, index=scores.index, dtype=object)
+        scores = scores.assign(rejected_reason=old.where(old.notna(), why))
+    if scores is not before:
+        storage.write_mart("trend_scores", scores)
+        _write_rejected(scores, as_of)
+    return scores
+
+
 def build_leaderboard(scores: pd.DataFrame) -> pd.DataFrame:
     cfg = detection()
     if scores.empty:
         return pd.DataFrame()
     as_of = scores["as_of"].iloc[0]
-    board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
     posts = load_posts(as_of - timedelta(days=cfg["recent_days"] + 3))
+    scores = _ai_rejections(scores, posts, as_of, cfg)
+    board = scoring.leaderboard(scores, top_k=cfg["top_k"], **cfg.get("leaderboard", {}))
     hits = _posts_per_term(board, posts)
     board = merge_fragments(board, hits, cfg.get("same_story"))
     board["gt_confirmed"] = pd.NA
