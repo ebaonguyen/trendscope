@@ -5,7 +5,7 @@ advised. The design decision is [0005](decisions/0005-claude-code-harness.md).
 
 | Responsibility | Pieces |
 |---|---|
-| **Brain** (knowledge) | `CLAUDE.md` (always loaded, short) → `docs/*.md` (loaded on demand) → skills in `.claude/skills/` (loaded when a task matches) → agents in `.claude/agents/` (separate context) |
+| **Brain** (knowledge) | `CLAUDE.md` (always loaded, short) → `docs/*.md` (loaded on demand) → skills in `.claude/skills/` (loaded when a task matches) → the `qa-engineer` agent (separate context) |
 | **Hands** (execution) | project commands (pytest, ruff, dbt, Dagster), `python -m trendscope.datacheck`, `python -m trendscope.evidence`, `python -m trendscope.ml.experiment`, `scripts/harness/verify.py`, `scripts/harness/task.py` |
 | **History** (state) | `.claude/tasks/{active,completed}/<id>/`, `docs/decisions/`, `experiments/runs/<id>/`, `docs/failures.md`, git |
 | **Verification** | `verify.py` tiers, datacheck, dbt tests, the experiment runner's baseline comparison, `--tier regress` |
@@ -54,9 +54,7 @@ only changes leaderboard settings adds ~1 s. Research code lives in `experiments
 | Skill | Use for | Backed by |
 |---|---|---|
 | `trendscope-data-engineering` | collectors, schemas, dbt, source integration | docs/data-contracts.md, datacheck, verify |
-| `trend-detection-research` | scoring hypotheses → experiment variants | docs/scoring-methodology.md, experiment runner |
-| `trend-backtesting` | running and reading backtests/experiments | docs/evaluation-guide.md, experiment report |
-| `data-quality-auditor` | audits: spam, chain posts, generic terms, spikes, gaps, leakage | datacheck, evidence |
+| `trend-experiments` | designing, running and reading scoring experiments and backtests | docs/scoring-methodology.md, docs/evaluation-guide.md, experiment runner |
 | `trend-investigator` | explaining terms, classifying, verdict suggestions | evidence, web search |
 
 Seven more skills decide what to do and whether it worked: `design-principles`, `project-goals`, `empirical-research`,
@@ -67,8 +65,11 @@ Seven more skills decide what to do and whether it worked: `design-principles`, 
 
 Skills hold procedures; facts live in docs (linked, not copied); deterministic checks live in scripts.
 Not built: `trendscope-architecture` (CLAUDE.md + README cover it; a skill would duplicate them) and a
-`source-researcher` skill (the evaluation rubric is in the source-researcher agent and the first step of the
-data-engineering skill).
+separate skill for judging sources (the checklist is in `empirical-research/references/new-source.md`).
+
+Trimmed on Dec 29 2026: `trend-detection-research` and `trend-backtesting` became `trend-experiments`,
+`data-quality-auditor` moved into `fix-root-causes`, and four of the five agents were removed because they mostly loaded a
+skill. The evaluation below used the old names.
 
 ### Skill evaluation (Dec 18)
 
@@ -88,28 +89,15 @@ data-engineering skill's difference was in verification depth. Skills cost about
 
 ## Agents and delegation
 
-Default: the main session does the work. Delegate only when a task is independent, needs a lot of reading
-whose detail the main session doesn't need, or benefits from an unbiased check.
+The main session does the work. One agent exists: `qa-engineer` (Sonnet; reads and runs commands, no edits), an
+independent check of a substantial change or of an unattended run's work log. Give it the diff or log and a question.
+Log its use with `task.py log --agent`. For anything else that needs a separate context, a general-purpose agent can load
+the skill that fits.
 
-| Agent | Model | Tools | Use |
-|---|---|---|---|
-| algorithm-researcher | opus | read, bash, write (experiments only by rule) | deep scoring research/experiments |
-| qa-engineer | sonnet | read, bash (no edits) | independent verification of substantial changes |
-| data-analyst | sonnet | read, bash (no edits) | data audits with many queries |
-| trend-researcher | sonnet | read, bash, web | batches of term investigations |
-| source-researcher | sonnet | read, web (no bash) | go/no-go on a new source before any code |
-
-Rules: give an agent specific files, a question and a deliverable; agents return ≤ 400-word structured results,
-not transcripts; never two agents editing the same files (use `isolation: worktree` for parallel implementation);
-don't send two agents to investigate the same question; log agents used with `task.py log --agent`.
-
-Workflows (who does what): **feature**: main session, contract → change → verify → qa-engineer if substantial.
-**Scoring audit**: algorithm-researcher (formulas) and data-analyst (data) in parallel, main session merges; no
-production edits. **Algorithm change**: research skill → experiment → owner approval → production edit → `verify
---tier regress`. **New source**: source-researcher → owner approval → data-engineering skill → verify e2e.
-**Investigate trends**: trend-investigator skill (one term) or trend-researcher (batch). **Debugging**: reproduce →
-smallest failing component (code/data/config/env) → fix root cause → regression test → `docs/failures.md` if the
-class can recur.
+Workflows: **feature**: contract → change → verify → qa-engineer if substantial. **Scoring change**:
+`trend-experiments` → Eric's approval → production edit → `verify --tier regress`. **New source**: `empirical-research` →
+Eric's approval → `trendscope-data-engineering` → verify e2e. **Explaining a term**: `trend-investigator`.
+**Debugging or audit**: `fix-root-causes`.
 
 ## Control: what's enforced
 
@@ -136,7 +124,7 @@ test, which costs no context.
 
 ## Efficiency notes
 
-- CLAUDE.md is ~50 lines; docs load only when a task needs them; skills load only on match (descriptions
+- CLAUDE.md is ~80 lines; docs load only when a task needs them; skills load only on match (descriptions
   are ~200 characters each).
 - Deterministic work is in scripts: datacheck, evidence dossiers, experiment reports and verify summaries
   replace repeated ad-hoc exploration.

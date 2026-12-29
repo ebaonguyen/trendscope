@@ -1,6 +1,6 @@
 ---
 name: fix-root-causes
-description: Diagnose why something in TrendScope is wrong before fixing it - a false positive, extreme score, missing data, failed run or crash - and fix the mechanism, not the example. Use for bugs, recurring noise on the board, odd numbers, source failures, and any urge to add a word to the blocklist.
+description: Diagnose why something in TrendScope is wrong before fixing it - a false positive, extreme score, spam, missing data, failed run or crash - and fix the mechanism, not the example. Use for bugs, data quality audits, recurring noise on the board, odd numbers, source failures, and any urge to add a word to the blocklist.
 ---
 
 <!-- Based on pstack by Lauren Tan (https://github.com/poteto/plugins, commit 74dd229), changed for TrendScope. MIT license: ../LICENSE.pstack -->
@@ -24,6 +24,18 @@ A fix for one example leaves the cause in place and makes the next one harder to
 6. **Fix it at that stage**, with the smallest change that removes the cause.
 7. **Show that it generalizes** on cases you didn't use for the diagnosis, and that real trends survive
    (`prove-it-works`). Add a regression test. If it can recur, add a row to `docs/failures.md`.
+
+## Reading the data
+- Start with `python -m trendscope.datacheck` and `python -m trendscope.health`; don't redo what they report.
+- In a term's evidence: `copy_paste_share` ≥ 0.3, or a few accounts with `top3_share` ≥ 0.5, means a chain post, spam or
+  a bot. `spike_share` ≥ 0.67 is a one-day spike. `max_before_baseline` at or above the recent level is a resurgence.
+- Shares need the right denominator: a sudden drop in `int_term_daily.total_docs` inflates every share that day. Check
+  that `scoring._covered` agrees with what landed.
+- If the question is about evaluation, use the [leakage checklist](../../../docs/evaluation-guide.md#leakage-checklist).
+- Query `data/warehouse.duckdb` read-only and aggregate in SQL.
+
+For an audit, report each finding as what · evidence · which terms and days it affects · proposed fix · confidence, then
+what you didn't check. Flag bad data; never delete it.
 
 ## Not a fix
 - A blocklist or phrase entry, unless you show that no general rule separates the term.

@@ -52,7 +52,8 @@ They combine in this order: open the log → research or diagnose → choose →
 - **New source:** empirical-research, subtract-before-you-add, project-goals, design-principles, and a log if it's a real candidate.
 - **Small fix:** prove-it-works alone.
 
-The other skills say how to do the work here (collectors, experiments, backtests, audits, term lookups).
+The other three say how to do the work here: `trendscope-data-engineering` (collectors, schemas, dbt),
+`trend-experiments` (scoring experiments and backtests), `trend-investigator` (what a term is and why it's rising).
 
 **Needs Eric's approval:** production scoring and filters; adding or removing a source, dashboard page, dependency or
 paid/AI service; workflow changes; trading a labelled-real trend for less noise; changes to the principles or to
@@ -69,13 +70,10 @@ it in the same change. Propose a new principle only from a decision the current 
 - Scoring formulas and known weaknesses: `docs/scoring-methodology.md`
 - Backtest metrics, leakage, comparison rules: `docs/evaluation-guide.md`
 - Decisions: `docs/decisions/` · Harness (tasks, verification, agents, hooks): `docs/harness.md`
-- Skills (`.claude/skills/`) hold the procedures: `trendscope-data-engineering`, `trend-detection-research`,
-  `trend-backtesting`, `data-quality-auditor`, `trend-investigator`. Use them instead of re-deriving the steps.
 - Term evidence (series, spikes, resurgence, authors, posts, label): `python -m trendscope.evidence "<term>"`
 
 ## Working on substantial tasks
 Multi-step or multi-session work gets a task: `python scripts/harness/task.py new <id> --kind ... --goal ...`,
 then fill `task.yaml` (the contract), log decisions/failures with `task.py log`, keep the handoff in `notes.md`,
 and `task.py close` (it checks verification and writes a receipt). Same failure twice: stop and escalate.
-Small tasks skip this. Work directly in the main session; delegate to `.claude/agents/` only for independent,
-well-scoped work (see `docs/harness.md`).
+Small tasks skip this. Work directly in the main session. The one agent, `qa-engineer`, checks substantial changes.

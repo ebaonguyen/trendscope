@@ -20,10 +20,8 @@ Produces a recommendation. It never edits production code, config or data.
 6. **Judge** the options with `design-principles`.
 7. **Recommend.**
 
-**For a new source, check access and terms before anything else.** No permitted, free route means stop there.
-
-For the mechanics: scoring ideas use `trend-detection-research` and `trend-backtesting`; a source's access, terms
-and quotas follow the rubric in `.claude/agents/source-researcher.md`.
+**For a new source, check access and terms before anything else**, then the rest of
+[references/new-source.md](references/new-source.md). **For a scoring idea**, `trend-experiments` has the mechanics.
 
 ## Label every claim
 - **Measured:** a command or file here shows it.

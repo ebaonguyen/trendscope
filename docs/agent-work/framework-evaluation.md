@@ -152,7 +152,8 @@ came first.
 
 ## Refinements
 
-Made: empirical-research now checks a source's access and terms first (decision 4).
+Made: empirical-research now checks a source's access and terms first (decision 4), with the full checklist in its
+`references/new-source.md`.
 
 Proposed, not made:
 1. In fix-root-causes, say what to do when a real cause has no visible effect: record it as a known weakness and move on.

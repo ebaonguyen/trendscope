@@ -58,3 +58,13 @@ result, the lost day, came from the audit and not from a skill.
 ## Remaining uncertainty
 Whether another session applies the skills the same way. Whether the principles match what Eric wants: they were inferred
 from past decisions.
+
+## Update, 2026-12-29: trimmed the setup
+Eric asked whether the setup was excessive and approved the cuts. Five agents became one and twelve skills became ten:
+- Removed `algorithm-researcher`, `data-analyst` and `trend-researcher`, which mostly loaded an existing skill. None is
+  listed as used in the three completed task records; those don't cover every session.
+- Moved `source-researcher`'s checklist into `empirical-research`.
+- Merged `trend-detection-research` and `trend-backtesting` into `trend-experiments`.
+- Moved `data-quality-auditor`'s evidence thresholds and report format into `fix-root-causes`.
+
+To review around Jan 12: which skills were used, and whether to keep these logs or the task folders.
