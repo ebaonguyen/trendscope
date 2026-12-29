@@ -130,5 +130,5 @@ measured or still needs a backtest. Numbers are on ~200 flags and only a handful
 | 12 | ~~Google Trends check skips the level/flicker filters; replay sees rescaled values~~ | fixed in #21 (`_source_filters`, `backtest._known_on`) | — |
 | 13 | ~~IsolationForest forces ~5% outliers per batch~~ | removed in #21 | — |
 
-Design and run experiments for these with the `trend-detection-research` skill; never by editing
+Design and run experiments for these with the `trend-experiments` skill; never by editing
 production code first (decision [0003](decisions/0003-scoring-baseline-and-gates.md)).

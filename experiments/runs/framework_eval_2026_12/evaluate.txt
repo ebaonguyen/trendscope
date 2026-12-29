@@ -1,0 +1,37 @@
+
+## production
+flags 176, terms 63, per day 5.2
+verdicts {'real': 28, nan: 27, 'too_late': 6, 'noise': 2}
+noise ['ssh', 'meta']
+               flags  zero_baseline  one_day_spike  max_velocity  max_z
+top_source                                                             
+gdelt             15              0              5           2.6    7.5
+google_trends     25              0              0           1.4    3.7
+hackernews        87             11              7           3.2    8.6
+wikipedia         26              0              3           2.5   11.0
+youtube           21             10              9           7.2    9.1
+youtube_views      2              2              0           3.0    3.8
+2+ independent families: 7 flags, terms ['sonny angel']
+days to peak, real: n=28 median=0.0 after flag=5 same day=11 before=12
+days to peak, too_late: n=6 median=-0.5 after flag=1 same day=2 before=3
+days to peak, noise: n=2 median=-1.0 after flag=0 same day=1 before=1
+real terms ever flagged on a one-day spike: ['ergo', 'nsa', 'opus', 'pop mart', 'skydive', 'zelda movie']
+noise terms ever flagged on a one-day spike: []
+
+## one_account
+flags 176, terms 63, per day 5.2
+verdicts {'real': 28, nan: 27, 'too_late': 6, 'noise': 2}
+noise ['ssh', 'meta']
+               flags  zero_baseline  one_day_spike  max_velocity  max_z
+top_source                                                             
+gdelt             15              0              5           2.6    7.5
+google_trends     25              0              0           1.4    3.7
+hackernews        87             11              7           3.1    8.6
+wikipedia         26              0              3           2.5   11.0
+youtube           18              7              9           2.7    5.9
+youtube_views      5              5              0           3.1    9.1
+dropped {}
+added {}
+zelda, production vs variant [[[datetime.date(2026, 12, 22), 6.81, 57.55]], [[datetime.date(2026, 12, 22), 2.32, 40.43]]]
+
+GDELT watchlist terms 27
